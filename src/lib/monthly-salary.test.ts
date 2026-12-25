@@ -27,7 +27,8 @@ import { getLastPaydayKey, isPaydayTracked } from "@/lib/retirement";
 import { getDueNotifications } from "@/lib/notification-rules";
 import { syncAllWorkplacesIncomeBudgetForUser } from "@/lib/work-budget-sync";
 import { createWorkplace, deleteWorkplace, retireWorkplace, updateWorkplace } from "@/actions/workplace.actions";
-import { deleteCashFlow, updateCashFlow } from "@/app/actions/budget";
+import { deleteCashFlow, toggleCashFlow, updateCashFlow, updateCashFlowEmoji } from "@/app/actions/budget";
+import BudgetPage from "@/app/budget/page";
 import { JK_USER_ID } from "@/lib/user-profiles";
 
 const rule = { defaultStartDay: 1, history: [] };
@@ -154,6 +155,54 @@ describe("월급 자동 입력", () => {
     await retireWorkplace(w.id, "2026-10-20"); // 마지막 급여 11/10
     for (const m of ["2026-12", "2027-01"]) await open(m);
     expect((await lines()).map((l) => l.monthlyBudget.month)).toEqual(["2026-09", "2026-10", "2026-11"]);
+  });
+});
+
+/** 예산 화면이 목록 컴포넌트에 넘기는 항목 */
+async function screenItems(month: string) {
+  type El = { props?: { transactions?: unknown; children?: unknown } };
+  const find = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(find).find(Boolean);
+    const props = (node as El | null)?.props;
+    return props?.transactions ?? (props ? find(props.children) : undefined);
+  };
+  return find(await BudgetPage({ searchParams: { month } })) as {
+    id: string;
+    amount: number;
+    emoji: string | null;
+    isCompleted: boolean;
+    salaryLabel: string | null;
+  }[];
+}
+
+describe("예산에서 급여 수정", () => {
+  const thisMonth = () => getCurrentBudgetMonth(rule);
+
+  it("월급 항목은 금액·이모지·집행 체크를 고치면 다시 열어도 유지되고, 지우면 다시 안 생긴다", async () => {
+    await monthly({ salaryStartMonth: thisMonth() });
+    const [made] = await screenItems(thisMonth());
+    expect(made.salaryLabel).toBe(salaryLabel(thisMonth())); // 이 값이 있어야 화면이 수정 시트를 연다
+
+    await updateCashFlow(made.id, { amount: 2_950_000, emoji: "💰", title: "회사", type: "INCOME", category: null });
+    await toggleCashFlow(made.id, false);
+    expect(await screenItems(thisMonth())).toMatchObject([{ amount: 2_950_000, emoji: "💰", isCompleted: true }]);
+
+    await updateCashFlowEmoji(made.id, "🏦");
+    expect(await screenItems(thisMonth())).toMatchObject([{ amount: 2_950_000, emoji: "🏦" }]);
+
+    await deleteCashFlow(made.id);
+    expect(await screenItems(thisMonth())).toEqual([]);
+  });
+
+  it("시급 자동 급여는 금액 수정과 삭제가 막혀 있다", async () => {
+    const hourly = await prisma.workplace.create({ data: { userId: JK_USER_ID, name: "카페" } });
+    const budget = await prisma.monthlyBudget.create({ data: { userId: JK_USER_ID, month: thisMonth() } });
+    const line = await prisma.cashFlow.create({
+      data: { type: "INCOME", title: "카페", amount: 500_000, monthlyBudgetId: budget.id, workplaceId: hourly.id },
+    });
+    await updateCashFlow(line.id, { amount: 1 });
+    await deleteCashFlow(line.id);
+    expect(await screenItems(thisMonth())).toMatchObject([{ amount: 500_000, salaryLabel: null }]);
   });
 });
 
