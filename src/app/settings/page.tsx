@@ -19,7 +19,7 @@ export default async function SettingsPage() {
   const lockedWorkplaceIds = rows
     .filter((w) => w._count.workRecords > 0 || w._count.budgetIncomeLines > 0)
     .map((w) => w.id);
-  const workplaces = normalizeWorkplacesForClient(rows.map(({ _count, ...w }) => w));
+  const workplaces = normalizeWorkplacesForClient(rows);
 
   return (
     <SettingsClient
