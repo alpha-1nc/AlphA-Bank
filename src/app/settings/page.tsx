@@ -1,5 +1,5 @@
 import SettingsClient from "@/components/settings/SettingsClient";
-import { getSystemSettings } from "@/app/actions/settings";
+import { getBudgetRule, getSystemSettings } from "@/app/actions/settings";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { normalizeWorkplacesForClient } from "@/lib/workplace-client";
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const systemSettings = await getSystemSettings();
+  const budgetRule = await getBudgetRule();
   const userId = await getCurrentUserId();
   const workplaces = normalizeWorkplacesForClient(
     await prisma.workplace.findMany({
@@ -18,7 +19,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsClient
-      initialBudgetStartDate={systemSettings.budgetStartDate}
+      budgetRule={budgetRule}
       initialNotificationSettings={{
         notifyBudgetStart: systemSettings.notifyBudgetStart,
         notifyUncompleted: systemSettings.notifyUncompleted,

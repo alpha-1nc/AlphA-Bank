@@ -1,24 +1,67 @@
+import { formatKstDateKey } from "@/lib/kst-date-key";
+
 /**
- * 예산 월(YYYY-MM)의 통제 기간 [시작, 끝]. /budget과 대시보드가 같은 함수를 쓴다.
+ * 예산 월(YYYY-MM)의 기간과 현재 예산 월 계산. 예산·대시보드·설정·알림이 모두 이 파일만 쓴다.
  *
- * 규칙: M월 예산 = M월 (기준일) ~ (M+1)월 (기준일 − 1)
- *   예) 기준일 10, 10월 예산 → 10/10 ~ 11/09 · 기준일 1 → 10/01 ~ 10/31
- * 그 달에 기준일이 없으면(예: 31일, 2월) 그 달 말일을 시작일로 한다.
- * 종료일은 "다음 달 시작일의 전날"이라 같은 말일 규칙이 그대로 적용된다.
- * (getCurrentBudgetMonth의 "기준일이 지나면 그 달 예산" 규칙과 일치)
+ * - M월의 기준일: 적용 시작 월이 M 이하인 이력 중 가장 최근 것, 없으면 기본 기준일
+ * - 기준일 1~15면 M월분은 M월에, 16 이상이면 전달에 시작한다. 그 달에 기준일이 없으면 말일
+ * - M월분의 종료일 = (M+1월분 시작일 - 1일)
  */
-export function getBudgetPeriodRange(month: string, budgetStartDate: number): { start: Date; end: Date } {
+export interface BudgetRule {
+  /** SystemSettings.budgetStartDate */
+  defaultStartDay: number;
+  history: { effectiveMonth: string; startDay: number }[];
+}
+
+export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split("-").map(Number);
-  const startDay = budgetStartDate || 1;
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
 
-  /** monthIndex(0-based, 넘치면 다음 해로)의 기간 시작일 — 기준일이 없으면 말일 */
-  const periodStart = (monthIndex: number): Date => {
-    const lastDay = new Date(y, monthIndex + 1, 0).getDate();
-    return new Date(y, monthIndex, Math.min(startDay, lastDay));
-  };
+export function getBudgetStartDay(month: string, rule: BudgetRule): number {
+  let applied: BudgetRule["history"][number] | null = null;
+  for (const h of rule.history) {
+    if (h.effectiveMonth <= month && (!applied || h.effectiveMonth > applied.effectiveMonth)) applied = h;
+  }
+  return (applied ? applied.startDay : rule.defaultStartDay) || 1;
+}
 
-  const start = periodStart(m - 1);
-  const nextStart = periodStart(m);
-  const end = new Date(nextStart.getFullYear(), nextStart.getMonth(), nextStart.getDate() - 1);
+function periodStart(month: string, rule: BudgetRule): Date {
+  const [y, m] = month.split("-").map(Number);
+  const startDay = getBudgetStartDay(month, rule);
+  const monthIndex = startDay <= 15 ? m - 1 : m - 2;
+  const lastDay = new Date(y, monthIndex + 1, 0).getDate();
+  return new Date(y, monthIndex, Math.min(startDay, lastDay));
+}
+
+/** 예산 월의 [시작, 끝] (로컬 달력 Date) */
+export function getBudgetPeriodRange(month: string, rule: BudgetRule): { start: Date; end: Date } {
+  const start = periodStart(month, rule);
+  const next = periodStart(shiftMonth(month, 1), rule);
+  const end = new Date(next.getFullYear(), next.getMonth(), next.getDate() - 1);
   return { start, end };
+}
+
+const dateKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** 오늘(KST)이 포함된 기간의 예산 월 */
+export function getCurrentBudgetMonth(rule: BudgetRule, now: Date = new Date()): string {
+  const today = formatKstDateKey(now);
+  let month = shiftMonth(today.slice(0, 7), 2);
+  while (dateKey(periodStart(month, rule)) > today) month = shiftMonth(month, -1);
+  return month;
+}
+
+/** "2월 예산" */
+export function budgetMonthName(month: string): string {
+  return `${Number(month.split("-")[1])}월 예산`;
+}
+
+/** "1.25 ~ 2.24" */
+export function budgetPeriodText(month: string, rule: BudgetRule): string {
+  const { start, end } = getBudgetPeriodRange(month, rule);
+  const md = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
+  return `${md(start)} ~ ${md(end)}`;
 }

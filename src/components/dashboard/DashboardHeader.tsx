@@ -1,9 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Badge, Top } from "@/components/ui";
 
 /** 대시보드 상단. md 미만은 모바일 상단 바에 제목이 있어 렌더하지 않음 */
-export default function DashboardHeader({ title, asOfLabel }: { title: string; asOfLabel: string }) {
+export default function DashboardHeader({ title, asOfLabel }: { title: ReactNode; asOfLabel: string }) {
   return (
     <Top
       className="hidden px-0 md:block"

@@ -96,6 +96,14 @@ model SystemSettings {
   updatedAt       DateTime @updatedAt
 }
 
+/// 예산 기준일 변경 이력. 월 M에는 effectiveMonth <= M 중 가장 최근 것을 쓰고, 없으면 SystemSettings.budgetStartDate
+model BudgetStartHistory {
+  id             String   @id @default(uuid())
+  effectiveMonth String   @unique // 적용 시작 월 "YYYY-MM"
+  startDay       Int      // 기준일 (1~31)
+  createdAt      DateTime @default(now())
+}
+
 model Subscription {
   id         String   @id @default(uuid())
   userId     String   @default("74881cb7-6fa0-4a86-a6b3-cf3e271c7ce0")

@@ -4,7 +4,7 @@ import { getDueNotifications, type RuleInput } from "@/lib/notification-rules";
 const base: RuleInput = {
   now: new Date("2026-10-01T01:00:00Z"), // KST 10:00
   settings: { notifyBudgetStart: true, notifyUncompleted: true, notifyPaydayEve: true, notifyMidCycle: true },
-  budgetStartDate: 1,
+  budgetRule: { defaultStartDay: 1, history: [] },
   currentItems: [
     { type: "EXPENSE", isCompleted: false },
     { type: "EXPENSE", isCompleted: false },

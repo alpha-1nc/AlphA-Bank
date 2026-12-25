@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { CalendarDays, Check, Database, ShieldAlert } from "lucide-react";
+import { useState } from "react";
+import { Database, ShieldAlert } from "lucide-react";
 import {
   BottomSheet,
   Button,
@@ -13,7 +13,6 @@ import {
   useToast,
 } from "@/components/ui";
 import {
-  updateBudgetStartDate,
   exportAllDataCSV,
   factoryReset,
 } from "@/app/actions/settings";
@@ -21,6 +20,8 @@ import type { Workplace } from "@/generated/prisma";
 import WorkplaceSettingsCard from "@/components/settings/WorkplaceSettingsCard";
 import NotificationSettingsCard, { type NotificationSettingsValues } from "@/components/settings/NotificationSettingsCard";
 import SettingsSection, { SettingsIconBox } from "@/components/settings/SettingsSection";
+import BudgetStartSettings from "@/components/settings/BudgetStartSettings";
+import type { BudgetRule } from "@/lib/budget-period";
 
 const CONFIRM_TEXT = "AlphA Inc.";
 
@@ -35,36 +36,22 @@ function downloadCSV(content: string, filename: string) {
 }
 
 interface SettingsClientProps {
-  initialBudgetStartDate: number;
+  budgetRule: BudgetRule;
   initialNotificationSettings: NotificationSettingsValues;
   initialWorkplaces: Workplace[];
 }
 
 export default function SettingsClient({
-  initialBudgetStartDate,
+  budgetRule,
   initialNotificationSettings,
   initialWorkplaces,
 }: SettingsClientProps) {
-  const [budgetStartDate, setBudgetStartDate] = useState(initialBudgetStartDate);
-  const [dayOpen, setDayOpen] = useState(false);
   const [factoryResetOpen, setFactoryResetOpen] = useState(false);
   const [confirmInput, setConfirmInput] = useState("");
   const [isExporting, setIsExporting] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
-  const [, startTransition] = useTransition();
   const { openToast } = useToast();
   const { openConfirm } = useDialog();
-
-  async function handleBudgetStartChange(value: string) {
-    const day = parseInt(value, 10);
-    if (day >= 1 && day <= 31) {
-      setBudgetStartDate(day);
-      startTransition(async () => {
-        await updateBudgetStartDate(day);
-        openToast("저장했어요", { type: "bottom" });
-      });
-    }
-  }
 
   async function handleExportCSV() {
     setIsExporting(true);
@@ -107,16 +94,6 @@ export default function SettingsClient({
 
   const isConfirmValid = confirmInput === CONFIRM_TEXT;
 
-  const dayOptions = Array.from({ length: 31 }, (_, i) => ({
-    value: String(i + 1),
-    label: `${i + 1}일`,
-  }));
-
-  const periodPreview = (() => {
-    if (budgetStartDate === 1) return "당월 1일 ~ 당월 말일";
-    return `당월 ${budgetStartDate}일 ~ 익월 ${budgetStartDate - 1}일`;
-  })();
-
   return (
     <div className="px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
       <Top
@@ -127,26 +104,7 @@ export default function SettingsClient({
         subtitleBottom={<Top.SubtitleParagraph size={15}>재무 파라미터 및 인프라 통제 패널</Top.SubtitleParagraph>}
       />
 
-      {/* 예산 기준일 */}
-      <SettingsSection
-        title="예산 기준일"
-        note="1일이면 당월 1일~말일, 25일이면 당월 25일~익월 24일로 예산 통제 기간이 설정됩니다. 변경 즉시 /budget 페이지의 기간 표시에 반영됩니다."
-      >
-        <ListRow
-          withTouchEffect
-          withArrow
-          border="none"
-          verticalPadding="medium"
-          onClick={() => setDayOpen(true)}
-          left={
-            <SettingsIconBox>
-              <CalendarDays className="h-5 w-5 text-fg-tertiary" aria-hidden />
-            </SettingsIconBox>
-          }
-          contents={<ListRow.Texts type="2RowTypeA" top="월간 예산 기준일" bottom={periodPreview} />}
-          right={<span className="t5 numeric font-medium text-fg-secondary">{budgetStartDate}일</span>}
-        />
-      </SettingsSection>
+      <BudgetStartSettings budgetRule={budgetRule} />
 
       <NotificationSettingsCard
         initialSettings={initialNotificationSettings}
@@ -213,26 +171,6 @@ export default function SettingsClient({
         <p className="st12 text-fg-disabled">© 2026 AlphA Bank. All rights reserved.</p>
         <p className="st12 text-fg-disabled">A subsidiary of AlphA Inc.</p>
       </footer>
-
-      {/* 예산 기준일 선택 시트 */}
-      <BottomSheet open={dayOpen} onClose={() => setDayOpen(false)} header={<BottomSheet.Header>예산 기준일</BottomSheet.Header>}>
-        <div className="-mx-6 flex flex-col">
-          {dayOptions.map((o) => (
-            <ListRow
-              key={o.value}
-              withTouchEffect
-              border="none"
-              verticalPadding="medium"
-              contents={<ListRow.Texts type="1RowTypeA" top={o.label} />}
-              right={Number(o.value) === budgetStartDate ? <Check className="h-5 w-5 text-primary" aria-hidden /> : undefined}
-              onClick={() => {
-                setDayOpen(false);
-                handleBudgetStartChange(o.value);
-              }}
-            />
-          ))}
-        </div>
-      </BottomSheet>
 
       {/* 시스템 초기화 시트 */}
       <BottomSheet

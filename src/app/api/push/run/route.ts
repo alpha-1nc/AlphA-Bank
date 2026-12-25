@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
-import { getSystemSettings } from "@/app/actions/settings";
+import { getBudgetRule, getSystemSettings } from "@/app/actions/settings";
 import { getKstNow } from "@/lib/kst-now";
-import { getCurrentBudgetMonthKst, getDueNotifications } from "@/lib/notification-rules";
+import { getCurrentBudgetMonth } from "@/lib/budget-period";
+import { getDueNotifications } from "@/lib/notification-rules";
 import { sendPushToUser } from "@/lib/send-push";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,8 @@ export async function POST(req: Request) {
   }
 
   const userId = await getCurrentUserId();
-  const month = getCurrentBudgetMonthKst(settings.budgetStartDate, now);
+  const budgetRule = await getBudgetRule();
+  const month = getCurrentBudgetMonth(budgetRule, now);
   const [currentItems, workplaces] = await Promise.all([
     prisma.cashFlow.findMany({
       where: { monthlyBudget: { userId, month } },
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
   const due = getDueNotifications({
     now,
     settings,
-    budgetStartDate: settings.budgetStartDate,
+    budgetRule,
     currentItems,
     workplaces,
   });

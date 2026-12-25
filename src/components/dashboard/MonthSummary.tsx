@@ -1,4 +1,6 @@
 import { formatWon } from "@/lib/format-money";
+import BudgetMonthLabel from "@/components/BudgetMonthLabel";
+import type { BudgetRule } from "@/lib/budget-period";
 
 type Props = {
   totalIncome: number;
@@ -7,8 +9,9 @@ type Props = {
   livingBalance: number;
   /** 저축률(%). 수입이 0이면 null → "-" */
   savingRate: number | null;
-  /** 예산 기간 (예: "9월 5일 ~ 10월 4일") */
-  periodLabel: string;
+  /** 현재 예산 월 (YYYY-MM) */
+  month: string;
+  budgetRule: BudgetRule;
 };
 
 export default function MonthSummary({
@@ -17,7 +20,8 @@ export default function MonthSummary({
   totalSaving,
   livingBalance,
   savingRate,
-  periodLabel,
+  month,
+  budgetRule,
 }: Props) {
   // 수입 대비 비율. 0보다 크면 최소 2%, 정확히 0이면 그리지 않음.
   // 합이 100%를 넘으면 비율대로 줄여 막대를 꽉 채우고 넘치지 않게 한다.
@@ -45,10 +49,9 @@ export default function MonthSummary({
 
   return (
     <div className="flex flex-col rounded-card bg-card px-6 py-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="t5 font-bold text-foreground">이번 달 예산</p>
-        <p className="t7 shrink-0 text-fg-tertiary">{periodLabel}</p>
-      </div>
+      <p className="t5 font-bold text-foreground">
+        <BudgetMonthLabel month={month} budgetRule={budgetRule} />
+      </p>
 
       <p className="t7 mt-4 text-fg-tertiary">쓸 수 있는 생활비</p>
       <p className="numeric t2 font-bold text-foreground">

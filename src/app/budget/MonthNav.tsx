@@ -5,12 +5,7 @@ import { useRef, useEffect, useState } from "react";
 import { Button, IconButton } from "@/components/ui";
 import { ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-function formatMonthLabel(month: string): string {
-  const [y, m] = month.split("-");
-  const d = new Date(Number(y), Number(m) - 1, 1);
-  return d.toLocaleDateString("ko-KR", { year: "numeric", month: "long" });
-}
+import { budgetMonthName, budgetPeriodText, type BudgetRule } from "@/lib/budget-period";
 
 function prevMonth(month: string): string {
   const [y, m] = month.split("-").map(Number);
@@ -28,12 +23,17 @@ function nextMonth(month: string): string {
 const POPOVER_FIELD_CLASS =
   "t6 h-11 w-full min-w-0 rounded-control border-0 bg-divider px-3 text-foreground outline-none placeholder:text-fg-disabled focus-visible:ring-2 focus-visible:ring-primary/30";
 
-const MONTHS = Array.from({ length: 12 }, (_, i) => ({
-  value: String(i + 1).padStart(2, "0"),
-  label: `${i + 1}월`,
-}));
+const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
 
-export function MonthNav({ currentMonth, className }: { currentMonth: string; className?: string }) {
+export function MonthNav({
+  currentMonth,
+  budgetRule,
+  className,
+}: {
+  currentMonth: string;
+  budgetRule: BudgetRule;
+  className?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -72,6 +72,10 @@ export function MonthNav({ currentMonth, className }: { currentMonth: string; cl
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [open]);
 
+  /** 목록의 기간 표시 연도. 입력 중이라 범위 밖이면 현재 월의 연도 */
+  const listYear =
+    Number(yearInput) >= 2000 && Number(yearInput) <= 2100 ? yearInput : currentMonth.split("-")[0];
+
   function goTo(month: string) {
     const params = new URLSearchParams(searchParams?.toString() ?? "");
     params.set("month", month);
@@ -106,7 +110,12 @@ export function MonthNav({ currentMonth, className }: { currentMonth: string; cl
             "hover:bg-divider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           )}
         >
-          {formatMonthLabel(currentMonth)}
+          <span className="flex flex-col items-center">
+            <span>
+              {currentMonth.split("-")[0]}년 {budgetMonthName(currentMonth)}
+            </span>
+            <span className="t7 font-medium text-fg-tertiary">{budgetPeriodText(currentMonth, budgetRule)}</span>
+          </span>
           <ChevronDown
             className={cn("h-5 w-5 text-fg-tertiary transition-transform", open && "rotate-180")}
           />
@@ -115,7 +124,7 @@ export function MonthNav({ currentMonth, className }: { currentMonth: string; cl
         {open && (
           <div
             ref={panelRef}
-            className="absolute left-1/2 top-full -translate-x-1/2 mt-2 z-50 w-[220px] rounded-control border border-divider bg-card p-4 animate-in fade-in-0 zoom-in-95"
+            className="absolute left-1/2 top-full -translate-x-1/2 mt-2 z-50 w-[240px] rounded-control border border-divider bg-card p-4 animate-in fade-in-0 zoom-in-95"
             onKeyDown={(e) => e.key === "Enter" && applyQuickSelect()}
           >
             <div className="space-y-2">
@@ -139,29 +148,26 @@ export function MonthNav({ currentMonth, className }: { currentMonth: string; cl
                   />
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <label htmlFor="budget-month" className="t7 w-8 shrink-0 text-left font-medium text-fg-tertiary">
-                  월
-                </label>
-                <div className="relative min-w-0 flex-1">
-                  <select
-                    id="budget-month"
-                    value={monthInput}
-                    onChange={(e) => e.target.value && setMonthInput(e.target.value)}
-                    className={cn(POPOVER_FIELD_CLASS, "appearance-none pr-9")}
-                  >
-                    {MONTHS.map((mo) => (
-                      <option key={mo.value} value={mo.value}>
-                        {mo.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2"
-                    style={{ color: "var(--tk-tertiary-fg)" }}
-                    aria-hidden
-                  />
-                </div>
+              <div role="listbox" aria-label="월" className="max-h-56 overflow-y-auto">
+                {MONTHS.map((mo) => {
+                  const month = `${listYear}-${mo}`;
+                  const selected = mo === monthInput;
+                  return (
+                    <button
+                      key={mo}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => setMonthInput(mo)}
+                      className={cn(
+                        "t7 numeric block w-full whitespace-nowrap rounded-control px-3 py-2 text-left text-foreground",
+                        selected ? "bg-divider font-bold text-primary" : "hover:bg-divider"
+                      )}
+                    >
+                      {budgetMonthName(month)} · {budgetPeriodText(month, budgetRule)}
+                    </button>
+                  );
+                })}
               </div>
               <div className="pl-10 pt-1">
                 <Button size="small" color="primary" variant="fill" display="block" onClick={applyQuickSelect}>

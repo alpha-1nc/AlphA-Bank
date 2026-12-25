@@ -1,4 +1,4 @@
-import { getBudgetPeriodRange } from "@/lib/budget-period";
+import { getBudgetPeriodRange, getCurrentBudgetMonth, type BudgetRule } from "@/lib/budget-period";
 import { formatKstDateKey } from "@/lib/kst-date-key";
 import { getNextPayday, resolvePayday } from "@/lib/payday";
 import { addDaysToKey, getKstNow, localDateToKey } from "@/lib/kst-now";
@@ -21,7 +21,7 @@ export interface RuleWorkplace {
 export interface RuleInput {
   now: Date;
   settings: NotificationRuleSettings;
-  budgetStartDate: number;
+  budgetRule: BudgetRule;
   /** 현재 예산 월의 현금흐름 항목. 미집행 개수는 지출·저축만 센다(수입은 기간 뒤에 들어오므로 제외). */
   currentItems: Array<{ type: string; isCompleted: boolean }>;
   workplaces: RuleWorkplace[];
@@ -35,35 +35,20 @@ export interface DueNotification {
   tag: string;
 }
 
-/** KST 오늘 기준 현재 예산 월(YYYY-MM). getCurrentBudgetMonth 와 같은 규칙을 KST 로 계산 */
-export function getCurrentBudgetMonthKst(budgetStartDate: number, now: Date): string {
-  const k = getKstNow(now);
-  let y = k.year;
-  let m = k.month;
-  if (k.day < (budgetStartDate || 1)) {
-    m -= 1;
-    if (m === 0) {
-      m = 12;
-      y -= 1;
-    }
-  }
-  return `${y}-${String(m).padStart(2, "0")}`;
-}
-
 function joinNames(names: string[]): string {
   return names.length <= 2 ? names.join(", ") : `${names[0]} 외 ${names.length - 1}곳`;
 }
 
 export function getDueNotifications(input: RuleInput): DueNotification[] {
-  const { now, settings, budgetStartDate } = input;
+  const { now, settings, budgetRule } = input;
   const uncompletedCount = input.currentItems.filter(
     (i) => !i.isCompleted && (i.type === "EXPENSE" || i.type === "SAVING"),
   ).length;
   const today = getKstNow(now);
   const due: DueNotification[] = [];
 
-  const month = getCurrentBudgetMonthKst(budgetStartDate, now);
-  const range = getBudgetPeriodRange(month, budgetStartDate);
+  const month = getCurrentBudgetMonth(budgetRule, now);
+  const range = getBudgetPeriodRange(month, budgetRule);
   const periodEndKey = localDateToKey(range.end);
   const nextStartKey = addDaysToKey(periodEndKey, 1);
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import type { BudgetRule } from "@/lib/budget-period";
 
 export interface SystemSettingsData {
   id: string;
@@ -88,25 +89,29 @@ export async function getSystemSettings(): Promise<SystemSettingsData> {
   }
 }
 
-export async function updateBudgetStartDate(day: number) {
-  const clamped = Math.max(1, Math.min(31, day));
-  try {
-    await prisma.systemSettings.upsert({
-      where: { id: "global" },
-      create: { id: "global", budgetStartDate: clamped },
-      update: { budgetStartDate: clamped },
-    });
-  } catch {
-    await prisma.$executeRawUnsafe(
-      'INSERT INTO "SystemSettings" ("id", "budgetStartDate", "updatedAt") VALUES (?, ?, ?) ON CONFLICT("id") DO UPDATE SET "budgetStartDate" = excluded."budgetStartDate", "updatedAt" = excluded."updatedAt"',
-      "global",
-      clamped,
-      new Date().toISOString()
-    );
+/** 예산 기간 계산에 쓰는 규칙: 기본 기준일 + 변경 이력 */
+export async function getBudgetRule(): Promise<BudgetRule> {
+  const [settings, history] = await Promise.all([
+    getSystemSettings(),
+    prisma.budgetStartHistory.findMany({
+      orderBy: { effectiveMonth: "asc" },
+      select: { effectiveMonth: true, startDay: true },
+    }),
+  ]);
+  return { defaultStartDay: settings.budgetStartDate, history };
+}
+
+/** effectiveMonth 월분부터 기준일 적용 (같은 월이 있으면 덮어씀) */
+export async function saveBudgetStartDay(effectiveMonth: string, startDay: number) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth) || !Number.isInteger(startDay) || startDay < 1 || startDay > 31) {
+    throw new Error("Invalid budget start rule.");
   }
-  revalidatePath("/settings");
-  revalidatePath("/budget");
-  revalidatePath("/");
+  await prisma.budgetStartHistory.upsert({
+    where: { effectiveMonth },
+    create: { effectiveMonth, startDay },
+    update: { startDay },
+  });
+  revalidatePath("/", "layout");
 }
 
 export interface ExportCSVResult {

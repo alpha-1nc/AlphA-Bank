@@ -1,19 +1,19 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
-import { getSystemSettings } from "@/app/actions/settings";
-import { getCurrentBudgetMonth } from "@/lib/budget-utils";
+import { getBudgetRule } from "@/app/actions/settings";
+import { getCurrentBudgetMonth } from "@/lib/budget-period";
 import SubscriptionBoard from "./SubscriptionBoard";
 
 export const dynamic = "force-dynamic";
 
 export default async function SubscriptionPage() {
   const userId = await getCurrentUserId();
-  const [subscriptions, systemSettings] = await Promise.all([
+  const [subscriptions, budgetRule] = await Promise.all([
     prisma.subscription.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
-    getSystemSettings(),
+    getBudgetRule(),
   ]);
 
-  const currentBudgetMonth = getCurrentBudgetMonth(systemSettings.budgetStartDate);
+  const currentBudgetMonth = getCurrentBudgetMonth(budgetRule);
 
   const totalMonthly = subscriptions
     .filter((s) => s.isActive)
