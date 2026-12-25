@@ -29,6 +29,8 @@ export interface CashFlowItem {
   isCompleted: boolean;
   /** 알바 근무지 실수령 동기화 항목 — 수정·삭제는 근무에서만 반영 */
   workplaceId?: string | null;
+  /** 월급제 급여면 "1월 급여" — 금액·이모지만 수정 */
+  salaryLabel?: string | null;
 }
 
 /** 저장된 type 이 알 수 없는 값이면 지출로 */
@@ -59,6 +61,7 @@ export default function CashFlowFormSheet({
   onDelete?: (item: CashFlowItem) => Promise<void> | void;
 }) {
   const isEdit = !!item;
+  const isSalary = !!item?.salaryLabel;
   const [pending, startTransition] = useTransition();
   const initialSection = item ? toSection(item.type) : null;
   const [type, setType] = useState<CashFlowSection | null>(initialSection);
@@ -187,13 +190,15 @@ export default function CashFlowFormSheet({
         </div>
       ) : (
         <div className="flex flex-col gap-4 pb-1 pt-2">
-          <SegmentedControl size="large" alignment="fixed" value={type ?? ""} onChange={handleSectionChange} aria-label="구분">
-            {CASHFLOW_SECTIONS.map((s) => (
-              <SegmentedControl.Item key={s} value={s}>
-                {SECTION_LABELS[s]}
-              </SegmentedControl.Item>
-            ))}
-          </SegmentedControl>
+          {!isSalary && (
+            <SegmentedControl size="large" alignment="fixed" value={type ?? ""} onChange={handleSectionChange} aria-label="구분">
+              {CASHFLOW_SECTIONS.map((s) => (
+                <SegmentedControl.Item key={s} value={s}>
+                  {SECTION_LABELS[s]}
+                </SegmentedControl.Item>
+              ))}
+            </SegmentedControl>
+          )}
           {type && sectionHasCategories(type) && (
             <SegmentedControl size="large" alignment="fixed" value={category ?? ""} onChange={setCategory} aria-label="카테고리">
               {getCategoryKeys(type).map((key) => (
@@ -219,7 +224,9 @@ export default function CashFlowFormSheet({
               )
             }
           />
-          <TextField variant="box" label="내역" labelOption="sustain" value={title} onChange={(e) => setTitle(e.target.value)} />
+          {!isSalary && (
+            <TextField variant="box" label="내역" labelOption="sustain" value={title} onChange={(e) => setTitle(e.target.value)} />
+          )}
           <TextField
             variant="box"
             label="금액"

@@ -14,6 +14,8 @@ import { formatKstDateKey } from "@/lib/kst-date-key";
 import { getNextPayday } from "@/lib/payday";
 import { getCurrentBudgetMonth, shiftMonth } from "@/lib/budget-period";
 import BudgetMonthLabel from "@/components/BudgetMonthLabel";
+import { addMonthlySalaries } from "@/lib/monthly-salary";
+import { isMonthlyWorkplace } from "@/lib/workplace-type";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +43,8 @@ export default async function DashboardPage() {
   const budgetRule = await getBudgetRule();
   const currentBudgetMonth = getCurrentBudgetMonth(budgetRule);
   const past6Months = getPast6Months(currentBudgetMonth);
+  // 아래 조회에 포함되도록 월급부터 넣는다
+  await addMonthlySalaries(userId, currentBudgetMonth, budgetRule);
 
   const [monthlyBudgets, workNet, currentBudget] = await Promise.all([
     // 최근 6개월 예산 (막대그래프)
@@ -87,9 +91,11 @@ export default async function DashboardPage() {
             : `${o.month}월 ${o.day}일`,
     };
   }
+  const monthlyPay = nearest && isMonthlyWorkplace(nearest.workplace) ? nearest.workplace.monthlyNetPay : null;
+  const hourlyCount = workNet.workplaces.filter((w) => !isMonthlyWorkplace(w)).length;
   const workplaceLabel = nearest
-    ? workNet.workplaces.length > 1
-      ? `${nearest.workplace.name} 외 ${workNet.workplaces.length - 1}곳`
+    ? monthlyPay === null && hourlyCount > 1
+      ? `${nearest.workplace.name} 외 ${hourlyCount - 1}곳`
       : nearest.workplace.name
     : "";
 
@@ -136,10 +142,11 @@ export default async function DashboardPage() {
             <div className="lg:w-[450px] lg:shrink-0 lg:[&>*]:h-full">
               <PaydayHero
                 payday={payday}
-                netPay={workNet.netPay}
+                netPay={monthlyPay ?? workNet.netPay}
+                monthly={monthlyPay !== null}
                 workHours={Math.round((workNet.totalWorkMinutes / 60) * 10) / 10}
                 workplaceLabel={workplaceLabel}
-                noRecords={workNet.recordCount === 0 && workNet.netPay === 0}
+                noRecords={monthlyPay === null && workNet.recordCount === 0 && workNet.netPay === 0}
               />
             </div>
           )}

@@ -11,6 +11,8 @@ type Props = {
     originalLabel: string | null;
   } | null;
   netPay: number;
+  /** 월급제: 근무 시간 줄을 숨긴다 */
+  monthly: boolean;
   /** 이번 달 근무 시간 (0이면 "-") */
   workHours: number;
   /** 근무지 표시 (예: "라이노짐 외 1곳") */
@@ -28,7 +30,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export default function PaydayHero({ payday, netPay, workHours, workplaceLabel, noRecords }: Props) {
+export default function PaydayHero({ payday, netPay, monthly, workHours, workplaceLabel, noRecords }: Props) {
   return (
     <div className="flex h-full flex-col rounded-card bg-card px-6 pb-6 pt-5">
       {payday ? (
@@ -57,13 +59,15 @@ export default function PaydayHero({ payday, netPay, workHours, workplaceLabel, 
                 <span className="t4 numeric font-bold">{formatWon(netPay)}</span>
               )}
             </Row>
-            <Row label="이번 달 근무">
-              {noRecords ? (
-                <span className="t6 text-fg-tertiary">기록 없음</span>
-              ) : (
-                <span className="t6 numeric font-semibold">{workHours > 0 ? `${workHours}시간` : "-"}</span>
-              )}
-            </Row>
+            {!monthly && (
+              <Row label="이번 달 근무">
+                {noRecords ? (
+                  <span className="t6 text-fg-tertiary">기록 없음</span>
+                ) : (
+                  <span className="t6 numeric font-semibold">{workHours > 0 ? `${workHours}시간` : "-"}</span>
+                )}
+              </Row>
+            )}
             <Row label="근무지">
               <span className="t6 font-semibold">{workplaceLabel}</span>
             </Row>

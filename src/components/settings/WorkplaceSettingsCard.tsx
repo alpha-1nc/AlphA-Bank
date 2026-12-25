@@ -3,13 +3,14 @@
 import { useEffect, useState, useTransition } from "react";
 import { AMOUNT_INPUT_FORMAT } from "@/lib/number-input";
 import { useRouter } from "next/navigation";
-import { Briefcase, Check, ChevronLeft } from "lucide-react";
+import { Briefcase, Check, ChevronDown, ChevronLeft } from "lucide-react";
 import {
   BottomSheet,
   Button,
   ConfirmDialog,
   IconButton,
   ListRow,
+  SegmentedControl,
   Switch,
   TextButton,
   TextField,
@@ -18,7 +19,15 @@ import {
 } from "@/components/ui";
 import type { Workplace } from "@/generated/prisma";
 import { WORKPLACE_DEFAULTS } from "@/lib/workplace-client";
-import { createWorkplace, deleteWorkplace, updateWorkplace } from "@/actions/workplace.actions";
+import {
+  cancelRetirement,
+  createWorkplace,
+  deleteWorkplace,
+  retireWorkplace,
+  updateWorkplace,
+} from "@/actions/workplace.actions";
+import { shiftMonth } from "@/lib/budget-period";
+import { formatKstDateKey } from "@/lib/kst-date-key";
 import { WORKPLACE_TYPE } from "@/lib/workplace-type";
 import {
   PAY_PERIOD_MODE,
@@ -47,9 +56,28 @@ const PAY_PERIOD_SELECT_OPTIONS = [
 
 type Props = {
   initialWorkplaces: Workplace[];
+  /** 근무 기록이나 예산 항목이 있어 삭제할 수 없는 근무지 */
+  lockedWorkplaceIds: string[];
+  /** 월급제 자동 입력 시작 월 기본값 */
+  nextBudgetMonth: string;
 };
 
-type Step = "form" | "payday" | "payMode";
+type Step = "form" | "payday" | "payMode" | "startMonth" | "resign";
+
+const yearMonth = (month: string) => `${month.split("-")[0]}년 ${Number(month.split("-")[1])}월`;
+
+function workplaceSummary(w: Workplace): string {
+  const pay =
+    w.type === WORKPLACE_TYPE.MONTHLY
+      ? `월급 ${(w.monthlyNetPay ?? 0).toLocaleString()}원`
+      : `시급 ${(w.hourlyWage ?? WORKPLACE_DEFAULTS.hourlyWage).toLocaleString()}원`;
+  const state = w.isActive
+    ? ""
+    : w.resignDate
+      ? ` · ${w.resignDate.replaceAll("-", ".")} 퇴사`
+      : " · 퇴사";
+  return `${pay} · 매월 ${w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth}일 월급${state}`;
+}
 
 function negativeConfirm(label: string) {
   return (
@@ -65,7 +93,11 @@ const stopProps = {
   onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
 };
 
-export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
+export default function WorkplaceSettingsCard({
+  initialWorkplaces,
+  lockedWorkplaceIds,
+  nextBudgetMonth,
+}: Props) {
   const router = useRouter();
   const { openConfirm } = useDialog();
   const { openToast } = useToast();
@@ -77,7 +109,11 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
   const [hourly, setHourly] = useState(String(WORKPLACE_DEFAULTS.hourlyWage));
   const [weeklyOn, setWeeklyOn] = useState(true);
   const [taxOn, setTaxOn] = useState(true);
-  const [active, setActive] = useState(true);
+  const [kind, setKind] = useState<"hourly" | "monthly">("hourly");
+  const [netPay, setNetPay] = useState("");
+  const [startMonth, setStartMonth] = useState(nextBudgetMonth);
+  const [resignDate, setResignDate] = useState("");
+  const [pastOpen, setPastOpen] = useState(false);
   const [payday, setPayday] = useState("10");
   const [payMode, setPayMode] = useState<string>(PAY_PERIOD_MODE.CALENDAR_MONTH);
   const [error, setError] = useState<string | null>(null);
@@ -94,40 +130,14 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
     setHourly(String(WORKPLACE_DEFAULTS.hourlyWage));
     setWeeklyOn(WORKPLACE_DEFAULTS.isWeeklyAllowanceActive);
     setTaxOn(WORKPLACE_DEFAULTS.isTaxActive);
-    setActive(true);
+    setKind("hourly");
+    setNetPay("");
+    setStartMonth(nextBudgetMonth);
     setPayday(String(WORKPLACE_DEFAULTS.paydayOfMonth));
     setPayMode(PAY_PERIOD_MODE.CALENDAR_MONTH);
     setError(null);
     setStep("form");
     setSheetOpen(true);
-  }
-
-  function handleCreate() {
-    setError(null);
-    const wageNum = parseInt(hourly, 10);
-    if (Number.isNaN(wageNum) || wageNum < 0) {
-      setError("시급을 올바르게 입력해 주세요.");
-      return;
-    }
-    startTransition(async () => {
-      const res = await createWorkplace({
-        name: name.trim(),
-        type: WORKPLACE_TYPE.PARTTIME,
-        hourlyWage: wageNum,
-        isWeeklyAllowanceActive: weeklyOn,
-        isTaxActive: taxOn,
-        paydayOfMonth: parseInt(payday, 10),
-        payPeriodMode: payMode,
-      });
-      if (res.success) {
-        setWorkplaces((prev) => [...prev, res.data]);
-        router.refresh();
-        closeEdit();
-        openToast("근무지를 추가했어요", { type: "bottom" });
-      } else {
-        setError(res.error);
-      }
-    });
   }
 
   function openEdit(w: Workplace) {
@@ -136,7 +146,9 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
     setHourly(String(w.hourlyWage ?? WORKPLACE_DEFAULTS.hourlyWage));
     setWeeklyOn(w.isWeeklyAllowanceActive ?? WORKPLACE_DEFAULTS.isWeeklyAllowanceActive);
     setTaxOn(w.isTaxActive ?? WORKPLACE_DEFAULTS.isTaxActive);
-    setActive(w.isActive ?? WORKPLACE_DEFAULTS.isActive);
+    setKind(w.type === WORKPLACE_TYPE.MONTHLY ? "monthly" : "hourly");
+    setNetPay(w.monthlyNetPay != null ? String(w.monthlyNetPay) : "");
+    setStartMonth(w.salaryStartMonth ?? nextBudgetMonth);
     setPayday(String(w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth));
     setPayMode(
       (w.payPeriodMode ?? WORKPLACE_DEFAULTS.payPeriodMode) ===
@@ -154,23 +166,119 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
     setError(null);
   }
 
-  async function handleActiveToggle(next: boolean) {
-    if (!next && active) {
-      const ok = await openConfirm({
-        title: "퇴사 처리하시겠습니까?",
-        description: "이 근무지는 급여 화면에서 선택할 수 없습니다.",
-        confirmButton: "퇴사 처리",
-        cancelButton: "취소",
-      });
-      if (!ok) return;
+  /** 저장·추가 공통 처리 */
+  function submit(action: () => ReturnType<typeof createWorkplace>, toast?: string) {
+    startTransition(async () => {
+      const res = await action();
+      if (res.success) {
+        setWorkplaces((prev) =>
+          prev.some((x) => x.id === res.data.id)
+            ? prev.map((x) => (x.id === res.data.id ? res.data : x))
+            : [...prev, res.data]
+        );
+        router.refresh();
+        closeEdit();
+        if (toast) openToast(toast, { type: "bottom" });
+      } else {
+        setError(res.error);
+      }
+    });
+  }
+
+  function handleSave() {
+    setError(null);
+    const paydayOfMonth = parseInt(payday, 10);
+    const addedToast = editing ? undefined : "근무지를 추가했어요";
+
+    if (kind === "monthly") {
+      const monthlyNetPay = parseInt(netPay, 10);
+      if (Number.isNaN(monthlyNetPay) || monthlyNetPay <= 0) {
+        setError("월 실수령액을 올바르게 입력해 주세요.");
+        return;
+      }
+      const input = {
+        name: name.trim(),
+        type: WORKPLACE_TYPE.MONTHLY,
+        paydayOfMonth,
+        monthlyNetPay,
+        salaryStartMonth: startMonth,
+      };
+      submit(
+        () => (editing ? updateWorkplace({ ...input, workplaceId: editing.id }) : createWorkplace(input)),
+        addedToast
+      );
+      return;
     }
-    setActive(next);
+
+    let wageNum = parseInt(hourly, 10);
+    if (Number.isNaN(wageNum) || wageNum < 0) {
+      if (!editing || editing.isActive) {
+        setError("시급을 올바르게 입력해 주세요.");
+        return;
+      }
+      wageNum = editing.hourlyWage;
+    }
+    const input = {
+      name: name.trim(),
+      hourlyWage: wageNum,
+      isWeeklyAllowanceActive: weeklyOn,
+      isTaxActive: taxOn,
+      paydayOfMonth,
+      payPeriodMode: payMode,
+    };
+    submit(
+      () =>
+        editing
+          ? updateWorkplace({
+              ...input,
+              workplaceId: editing.id,
+              type: (editing.type ?? "PARTTIME") as "PARTTIME" | "FULLTIME",
+            })
+          : createWorkplace({ ...input, type: WORKPLACE_TYPE.PARTTIME }),
+      addedToast
+    );
+  }
+
+  function openResign() {
+    setResignDate(formatKstDateKey(new Date()));
+    setError(null);
+    setStep("resign");
+  }
+
+  function handleResign() {
+    if (!editing) return;
+    setError(null);
+    submit(() => retireWorkplace(editing.id, resignDate), "퇴사 처리했어요");
+  }
+
+  async function handleCancelResign(w: Workplace) {
+    const ok = await openConfirm({
+      title: "퇴사를 취소할까요?",
+      description: "다시 재직 중인 근무지가 돼요.",
+      confirmButton: "퇴사 취소",
+      cancelButton: "닫기",
+    });
+    if (!ok) return;
+    setError(null);
+    submit(() => cancelRetirement(w.id), "퇴사를 취소했어요");
   }
 
   async function handleDeleteWorkplace(w: Workplace) {
+    if (lockedWorkplaceIds.includes(w.id)) {
+      const retire = await openConfirm({
+        title: "삭제할 수 없어요",
+        description: w.isActive
+          ? "근무 기록이나 예산 항목이 있는 근무지예요. 대신 퇴사 처리를 해주세요."
+          : "근무 기록이나 예산 항목이 있는 근무지라 지난 근무지에 남겨둬요.",
+        confirmButton: w.isActive ? "퇴사 처리" : "확인",
+        cancelButton: "닫기",
+      });
+      if (retire && w.isActive) openResign();
+      return;
+    }
     const ok = await openConfirm({
       title: `「${w.name}」 근무지를 삭제하시겠습니까?`,
-      description: "이 근무지의 모든 근무 기록이 함께 삭제되며 되돌릴 수 없습니다.",
+      description: "되돌릴 수 없어요.",
       confirmButton: negativeConfirm("삭제"),
       cancelButton: "취소",
     });
@@ -183,41 +291,6 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
         if (editing?.id === w.id) closeEdit();
         setError(null);
         router.refresh();
-      } else {
-        setError(res.error);
-      }
-    });
-  }
-
-  function handleSave() {
-    if (!editing) {
-      handleCreate();
-      return;
-    }
-    setError(null);
-    const parsed = parseInt(hourly, 10);
-    const fallbackWage = editing.hourlyWage ?? WORKPLACE_DEFAULTS.hourlyWage;
-    const wageNum = !active && (Number.isNaN(parsed) || parsed < 0) ? fallbackWage : parsed;
-    if (active && (Number.isNaN(parsed) || parsed < 0)) {
-      setError("시급을 올바르게 입력해 주세요.");
-      return;
-    }
-    startTransition(async () => {
-      const res = await updateWorkplace({
-        workplaceId: editing.id,
-        name: name.trim(),
-        type: (editing.type ?? "PARTTIME") as "PARTTIME" | "FULLTIME",
-        hourlyWage: wageNum,
-        isWeeklyAllowanceActive: weeklyOn,
-        isTaxActive: taxOn,
-        isActive: active,
-        paydayOfMonth: parseInt(payday, 10),
-        payPeriodMode: payMode,
-      });
-      if (res.success) {
-        setWorkplaces((prev) => prev.map((x) => (x.id === res.data.id ? res.data : x)));
-        router.refresh();
-        closeEdit();
       } else {
         setError(res.error);
       }
@@ -245,6 +318,39 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
     );
   }
 
+  const current = workplaces.filter((w) => w.isActive);
+  const past = workplaces.filter((w) => !w.isActive);
+
+  /** 다음 예산 월 앞뒤 1년 + 지금 고른 달 */
+  const monthOptions = Array.from(
+    new Set([...Array.from({ length: 25 }, (_, i) => shiftMonth(nextBudgetMonth, i - 12)), startMonth])
+  ).sort();
+
+  function workplaceRow(w: Workplace, last: boolean) {
+    return (
+      <ListRow
+        key={w.id}
+        withTouchEffect
+        withArrow
+        border={last ? "none" : "indented"}
+        verticalPadding="medium"
+        onClick={() => openEdit(w)}
+        left={
+          <SettingsIconBox>
+            <Briefcase className="h-5 w-5 text-fg-tertiary" aria-hidden />
+          </SettingsIconBox>
+        }
+        contents={
+          <ListRow.Texts
+            type="2RowTypeA"
+            top={w.name}
+            bottom={<span className="numeric">{workplaceSummary(w)}</span>}
+          />
+        }
+      />
+    );
+  }
+
   return (
     <>
       <SettingsSection
@@ -256,41 +362,35 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
         }
         note="시급·세금·주휴·월급일·급여 기간·재직 여부를 관리합니다. 시급/세금/주휴 저장 시 해당 근무지의 모든 근무 기록에도 동일하게 반영됩니다."
       >
-        {workplaces.length === 0 ? (
+        {current.length === 0 ? (
           <p className="t7 px-6 py-6 text-center text-fg-tertiary">
-            등록된 근무지가 없습니다. 위의 새 근무지 추가 버튼으로 추가해 주세요.
+            {past.length === 0
+              ? "등록된 근무지가 없습니다. 위의 새 근무지 추가 버튼으로 추가해 주세요."
+              : "재직 중인 근무지가 없어요."}
           </p>
         ) : (
-          workplaces.map((w, i) => (
-            <ListRow
-              key={w.id}
-              withTouchEffect
-              withArrow
-              border={i === workplaces.length - 1 ? "none" : "indented"}
-              verticalPadding="medium"
-              onClick={() => openEdit(w)}
-              left={
-                <SettingsIconBox>
-                  <Briefcase className="h-5 w-5 text-fg-tertiary" aria-hidden />
-                </SettingsIconBox>
-              }
-              contents={
-                <ListRow.Texts
-                  type="2RowTypeA"
-                  top={w.name}
-                  bottom={
-                    <span className="numeric">
-                      시급 {(w.hourlyWage ?? WORKPLACE_DEFAULTS.hourlyWage).toLocaleString()}원 · 매월{" "}
-                      {w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth}일 월급
-                      {w.isActive ? " · 재직" : " · 퇴사"}
-                    </span>
-                  }
-                />
-              }
-            />
-          ))
+          current.map((w, i) => workplaceRow(w, i === current.length - 1))
         )}
       </SettingsSection>
+      {past.length > 0 && (
+        <SettingsSection>
+          <ListRow
+            withTouchEffect
+            border={pastOpen ? "indented" : "none"}
+            verticalPadding="medium"
+            aria-expanded={pastOpen}
+            onClick={() => setPastOpen((v) => !v)}
+            contents={<ListRow.Texts type="1RowTypeA" top={`지난 근무지 ${past.length}`} />}
+            right={
+              <ChevronDown
+                className={`h-5 w-5 text-fg-tertiary transition-transform ${pastOpen ? "rotate-180" : ""}`}
+                aria-hidden
+              />
+            }
+          />
+          {pastOpen && past.map((w, i) => workplaceRow(w, i === past.length - 1))}
+        </SettingsSection>
+      )}
       {error && !sheetOpen && (
         <p className="t7 -mt-4 px-1 text-negative" role="alert">
           {error}
@@ -306,22 +406,38 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
             backHeader("월급일")
           ) : step === "payMode" ? (
             backHeader("급여 기간")
+          ) : step === "startMonth" ? (
+            backHeader("자동 입력 시작 월")
+          ) : step === "resign" ? (
+            backHeader("퇴사 처리")
           ) : (
             <BottomSheet.Header>{editing ? "근무지 수정" : "근무지 추가"}</BottomSheet.Header>
           )
         }
         cta={
-          step === "form" ? (
+          step === "resign" ? (
+            <BottomSheet.CTA loading={pending} disabled={!resignDate} onClick={handleResign}>
+              퇴사 처리
+            </BottomSheet.CTA>
+          ) : step === "form" ? (
             <div className="flex flex-col gap-3">
               <BottomSheet.CTA
                 loading={pending}
-                disabled={!name.trim() || (!editing && !hourly.trim())}
+                disabled={!name.trim() || (!editing && !(kind === "monthly" ? netPay : hourly).trim())}
                 onClick={handleSave}
               >
                 {editing ? "저장" : "추가"}
               </BottomSheet.CTA>
               {editing && (
-                <div className="flex justify-center">
+                <div className="flex justify-center gap-6">
+                  <TextButton
+                    size="small"
+                    variant="clear"
+                    disabled={pending}
+                    onClick={() => (editing.isActive ? openResign() : handleCancelResign(editing))}
+                  >
+                    {editing.isActive ? "퇴사 처리" : "퇴사 취소"}
+                  </TextButton>
                   <TextButton
                     size="small"
                     variant="clear"
@@ -355,40 +471,78 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
               })
             )}
           </div>
-        ) : (
+        ) : step === "startMonth" ? (
+          <div className="-mx-6 flex flex-col">
+            {monthOptions.map((m) =>
+              pickRow(m, `${yearMonth(m)} 예산부터`, m === startMonth, () => {
+                setStartMonth(m);
+                setStep("form");
+              })
+            )}
+          </div>
+        ) : step === "resign" ? (
           <div className="flex flex-col gap-4 pb-1 pt-2">
-            <TextField variant="box" label="이름" labelOption="sustain" value={name} onChange={(e) => setName(e.target.value)} />
             <TextField
               variant="box"
-              label="시급"
+              label="퇴사일"
+              labelOption="sustain"
+              type="date"
+              value={resignDate}
+              onChange={(e) => setResignDate(e.target.value)}
+            />
+            <p className="t7 text-fg-tertiary">근무 기록과 예산 항목은 그대로 남아요.</p>
+            {error && (
+              <p className="t7 text-negative" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4 pb-1 pt-2">
+            {!editing && (
+              <SegmentedControl
+                size="large"
+                alignment="fixed"
+                value={kind}
+                onChange={(v) => {
+                  setKind(v as "hourly" | "monthly");
+                  setError(null);
+                }}
+                aria-label="급여 유형"
+              >
+                <SegmentedControl.Item value="hourly">시급</SegmentedControl.Item>
+                <SegmentedControl.Item value="monthly">월급</SegmentedControl.Item>
+              </SegmentedControl>
+            )}
+            <TextField variant="box" label="이름" labelOption="sustain" value={name} onChange={(e) => setName(e.target.value)} />
+            <TextField
+              key={kind}
+              variant="box"
+              label={kind === "monthly" ? "월 실수령액" : "시급"}
               labelOption="sustain"
               type="text"
               inputMode="numeric"
               format={AMOUNT_INPUT_FORMAT}
               suffix="원"
-              value={hourly}
-              onChange={(e) => setHourly(e.target.value)}
+              value={kind === "monthly" ? netPay : hourly}
+              onChange={(e) => (kind === "monthly" ? setNetPay : setHourly)(e.target.value)}
             />
             <div className="-mx-6 flex flex-col">
-              <ListRow
-                border="none"
-                verticalPadding="medium"
-                contents={<ListRow.Texts type="1RowTypeA" top="주휴수당 적용" />}
-                right={<Switch aria-label="주휴수당 적용" checked={weeklyOn} onCheckedChange={setWeeklyOn} {...stopProps} />}
-              />
-              <ListRow
-                border="none"
-                verticalPadding="medium"
-                contents={<ListRow.Texts type="1RowTypeA" top="3.3% 세금 공제" />}
-                right={<Switch aria-label="3.3% 세금 공제" checked={taxOn} onCheckedChange={setTaxOn} {...stopProps} />}
-              />
-              {editing && (
-                <ListRow
-                  border="none"
-                  verticalPadding="medium"
-                  contents={<ListRow.Texts type="1RowTypeA" top="재직 중" />}
-                  right={<Switch aria-label="재직 중" checked={active} onCheckedChange={handleActiveToggle} {...stopProps} />}
-                />
+              {kind === "hourly" && (
+                <>
+                  <ListRow
+                    border="none"
+                    verticalPadding="medium"
+                    contents={<ListRow.Texts type="1RowTypeA" top="주휴수당 적용" />}
+                    right={<Switch aria-label="주휴수당 적용" checked={weeklyOn} onCheckedChange={setWeeklyOn} {...stopProps} />}
+                  />
+                  <ListRow
+                    border="none"
+                    verticalPadding="medium"
+                    contents={<ListRow.Texts type="1RowTypeA" top="3.3% 세금 공제" />}
+                    right={<Switch aria-label="3.3% 세금 공제" checked={taxOn} onCheckedChange={setTaxOn} {...stopProps} />}
+                  />
+                </>
               )}
               <ListRow
                 withTouchEffect
@@ -399,16 +553,31 @@ export default function WorkplaceSettingsCard({ initialWorkplaces }: Props) {
                 contents={<ListRow.Texts type="1RowTypeA" top="월급일" />}
                 right={<span className="t5 numeric font-medium text-fg-secondary">매월 {payday}일</span>}
               />
-              <ListRow
-                withTouchEffect
-                withArrow
-                border="none"
-                verticalPadding="medium"
-                onClick={() => setStep("payMode")}
-                contents={<ListRow.Texts type="1RowTypeA" top="급여 기간" />}
-                right={<span className="t5 font-medium text-fg-secondary">{payPeriodModeLabel(payMode)}</span>}
-              />
+              {kind === "hourly" ? (
+                <ListRow
+                  withTouchEffect
+                  withArrow
+                  border="none"
+                  verticalPadding="medium"
+                  onClick={() => setStep("payMode")}
+                  contents={<ListRow.Texts type="1RowTypeA" top="급여 기간" />}
+                  right={<span className="t5 font-medium text-fg-secondary">{payPeriodModeLabel(payMode)}</span>}
+                />
+              ) : (
+                <ListRow
+                  withTouchEffect
+                  withArrow
+                  border="none"
+                  verticalPadding="medium"
+                  onClick={() => setStep("startMonth")}
+                  contents={<ListRow.Texts type="1RowTypeA" top="자동 입력 시작 월" />}
+                  right={<span className="t5 numeric font-medium text-fg-secondary">{yearMonth(startMonth)}</span>}
+                />
+              )}
             </div>
+            {editing && kind === "monthly" && (
+              <p className="t7 text-fg-tertiary">이미 만든 예산은 그대로예요.</p>
+            )}
             {error && (
               <p className="t7 text-negative" role="alert">
                 {error}

@@ -61,6 +61,25 @@ export async function getWorkplaces(): Promise<ActionResult<Workplace[]>> {
   }
 }
 
+function validateMonthly(netPay: number, startMonth: string): string | null {
+  if (!Number.isInteger(netPay) || netPay <= 0) {
+    return "월 실수령액을 올바르게 입력해 주세요.";
+  }
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth)) {
+    return "자동 입력 시작 월을 선택해 주세요.";
+  }
+  return null;
+}
+
+/** 월급제는 이름·월급일·월 실수령액·시작 월만 받는다 */
+export type MonthlyWorkplaceInput = {
+  name: string;
+  type: typeof WORKPLACE_TYPE.MONTHLY;
+  paydayOfMonth: number;
+  monthlyNetPay: number;
+  salaryStartMonth: string;
+};
+
 export type CreateWorkplaceInput = {
   name: string;
   type: typeof WORKPLACE_TYPE.PARTTIME | typeof WORKPLACE_TYPE.FULLTIME;
@@ -77,7 +96,7 @@ export type CreateWorkplaceInput = {
 };
 
 export async function createWorkplace(
-  data: CreateWorkplaceInput
+  data: CreateWorkplaceInput | MonthlyWorkplaceInput
 ): Promise<ActionResult<Workplace>> {
   try {
     const userId = await getCurrentUserId();
@@ -88,6 +107,29 @@ export async function createWorkplace(
     const pe = validatePayday(data.paydayOfMonth);
     if (pe) {
       return { success: false, error: pe };
+    }
+    if (data.type === WORKPLACE_TYPE.MONTHLY) {
+      const me = validateMonthly(data.monthlyNetPay, data.salaryStartMonth);
+      if (me) {
+        return { success: false, error: me };
+      }
+      const created = await prisma.workplace.create({
+        data: {
+          userId,
+          name,
+          type: WORKPLACE_TYPE.MONTHLY,
+          hourlyWage: 0,
+          isWeeklyAllowanceActive: false,
+          isTaxActive: false,
+          paydayOfMonth: data.paydayOfMonth,
+          monthlyNetPay: data.monthlyNetPay,
+          salaryStartMonth: data.salaryStartMonth,
+        },
+      });
+      revalidatePath("/settings");
+      revalidatePath("/budget");
+      revalidatePath("/", "page");
+      return { success: true, data: normalizeWorkplaceForClient(created) };
     }
     const mode = validatePayPeriodMode(data.payPeriodMode);
     if (!mode) {
@@ -169,7 +211,6 @@ export type UpdateWorkplaceInput = {
   hourlyWage: number;
   isWeeklyAllowanceActive: boolean;
   isTaxActive: boolean;
-  isActive: boolean;
   paydayOfMonth: number;
   payPeriodMode: string;
   monthlyBaseSalary?: number | null;
@@ -180,7 +221,7 @@ export type UpdateWorkplaceInput = {
 };
 
 export async function updateWorkplace(
-  data: UpdateWorkplaceInput
+  data: UpdateWorkplaceInput | (MonthlyWorkplaceInput & { workplaceId: string })
 ): Promise<ActionResult<Workplace>> {
   try {
     const userId = await getCurrentUserId();
@@ -192,10 +233,6 @@ export async function updateWorkplace(
     if (pe) {
       return { success: false, error: pe };
     }
-    const mode = validatePayPeriodMode(data.payPeriodMode);
-    if (!mode) {
-      return { success: false, error: "급여 기간 방식이 올바르지 않습니다." };
-    }
 
     // 소유권 확인
     const existing = await prisma.workplace.findFirst({
@@ -204,12 +241,59 @@ export async function updateWorkplace(
     if (!existing) {
       return { success: false, error: "근무지를 찾을 수 없습니다." };
     }
+    // 월급제와 다른 유형 사이의 전환은 지원하지 않는다
+    if (
+      (existing.type === WORKPLACE_TYPE.MONTHLY) !==
+      (data.type === WORKPLACE_TYPE.MONTHLY)
+    ) {
+      return { success: false, error: "근무지 유형은 바꿀 수 없습니다." };
+    }
+
+    if (data.type === WORKPLACE_TYPE.MONTHLY) {
+      const me = validateMonthly(data.monthlyNetPay, data.salaryStartMonth);
+      if (me) {
+        return { success: false, error: me };
+      }
+      // 이미 만든 예산 항목은 건드리지 않는다
+      const updated = await prisma.workplace.update({
+        where: { id: data.workplaceId },
+        data: {
+          name,
+          paydayOfMonth: data.paydayOfMonth,
+          monthlyNetPay: data.monthlyNetPay,
+          salaryStartMonth: data.salaryStartMonth,
+        },
+      });
+      revalidatePath("/settings");
+      revalidatePath("/budget");
+      revalidatePath("/", "page");
+      return { success: true, data: normalizeWorkplaceForClient(updated) };
+    }
+
+    const mode = validatePayPeriodMode(data.payPeriodMode);
+    if (!mode) {
+      return { success: false, error: "급여 기간 방식이 올바르지 않습니다." };
+    }
+    // 재직 여부는 퇴사 처리·취소 액션에서만 바뀐다
+    const isActive = existing.isActive;
 
     const isFull = data.type === WORKPLACE_TYPE.FULLTIME;
 
+    // 퇴사한 정규직은 급여 정보를 비우지 않고 이름·월급일·급여 기간만 고친다
+    if (isFull && !isActive) {
+      const updated = await prisma.workplace.update({
+        where: { id: data.workplaceId },
+        data: { name, paydayOfMonth: data.paydayOfMonth, payPeriodMode: mode },
+      });
+      revalidatePath("/work");
+      revalidatePath("/settings");
+      revalidatePath("/", "page");
+      return { success: true, data: normalizeWorkplaceForClient(updated) };
+    }
+
     if (isFull) {
       const monthly = data.monthlyBaseSalary ?? 0;
-      if (data.isActive && (!Number.isFinite(monthly) || monthly <= 0)) {
+      if (isActive && (!Number.isFinite(monthly) || monthly <= 0)) {
         return { success: false, error: "월 기본급을 올바르게 입력해 주세요." };
       }
       const td = data.taxDependents ?? 1;
@@ -220,11 +304,11 @@ export async function updateWorkplace(
         };
       }
       const monthlyInt =
-        data.isActive && Number.isFinite(monthly) && monthly > 0
+        isActive && Number.isFinite(monthly) && monthly > 0
           ? Math.floor(monthly)
           : 0;
       const hw =
-        data.isActive && monthlyInt > 0
+        isActive && monthlyInt > 0
           ? computeOrdinaryHourlyWage(monthlyInt)
           : 0;
       const allowances = data.allowances ?? [];
@@ -238,10 +322,9 @@ export async function updateWorkplace(
             hourlyWage: hw,
             isWeeklyAllowanceActive: false,
             isTaxActive: false,
-            isActive: data.isActive,
             paydayOfMonth: data.paydayOfMonth,
             payPeriodMode: mode,
-            monthlyBaseSalary: data.isActive ? monthlyInt : null,
+            monthlyBaseSalary: isActive ? monthlyInt : null,
             allowances: allowancesToJsonValue(allowances) as Prisma.InputJsonValue,
             taxDependents: td,
             hireDate: data.hireDate?.trim() || null,
@@ -252,7 +335,7 @@ export async function updateWorkplace(
                 : null,
           },
         });
-        if (data.isActive && monthlyInt > 0) {
+        if (isActive && monthlyInt > 0) {
           await tx.workRecord.updateMany({
             where: { workplaceId: data.workplaceId },
             data: {
@@ -274,13 +357,11 @@ export async function updateWorkplace(
     }
 
     const parsed = data.hourlyWage;
-    if (
-      data.isActive &&
-      (Number.isNaN(parsed) || parsed < 0)
-    ) {
+    const validWage = !Number.isNaN(parsed) && parsed >= 0;
+    if (isActive && !validWage) {
       return { success: false, error: "시급을 올바르게 입력해 주세요." };
     }
-    const wageNum = data.isActive ? parsed : 0;
+    const wageNum = validWage ? parsed : existing.hourlyWage;
 
     const updated = await prisma.$transaction(async (tx) => {
       const w = await tx.workplace.update({
@@ -291,12 +372,11 @@ export async function updateWorkplace(
           hourlyWage: wageNum,
           isWeeklyAllowanceActive: data.isWeeklyAllowanceActive,
           isTaxActive: data.isTaxActive,
-          isActive: data.isActive,
           paydayOfMonth: data.paydayOfMonth,
           payPeriodMode: mode,
         },
       });
-      if (data.isActive) {
+      if (isActive) {
         await tx.workRecord.updateMany({
           where: { workplaceId: data.workplaceId },
           data: {
@@ -343,14 +423,71 @@ export async function updateWorkplaceStatus(
   }
 }
 
+export async function retireWorkplace(
+  workplaceId: string,
+  resignDate: string
+): Promise<ActionResult<Workplace>> {
+  const parsed = new Date(`${resignDate}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(resignDate) ||
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== resignDate
+  ) {
+    return { success: false, error: "퇴사일을 올바르게 입력해 주세요." };
+  }
+  return setEmployment(workplaceId, { isActive: false, resignDate });
+}
+
+export async function cancelRetirement(
+  workplaceId: string
+): Promise<ActionResult<Workplace>> {
+  return setEmployment(workplaceId, { isActive: true, resignDate: null });
+}
+
+/** 재직 상태만 바꾼다. 급여 정보·근무 기록·예산 항목은 그대로 */
+async function setEmployment(
+  workplaceId: string,
+  data: { isActive: boolean; resignDate: string | null }
+): Promise<ActionResult<Workplace>> {
+  try {
+    const userId = await getCurrentUserId();
+    await prisma.workplace.updateMany({
+      where: { id: workplaceId, userId },
+      data,
+    });
+    const row = await prisma.workplace.findFirst({ where: { id: workplaceId, userId } });
+    if (!row) {
+      return { success: false, error: "근무지를 찾을 수 없습니다." };
+    }
+    revalidatePath("/work");
+    revalidatePath("/settings");
+    revalidatePath("/", "page");
+    return { success: true, data: normalizeWorkplaceForClient(row) };
+  } catch (error) {
+    return { success: false, error: toErrorMessage(error) };
+  }
+}
+
 export async function deleteWorkplace(
   workplaceId: string
 ): Promise<ActionResult<void>> {
   try {
     const userId = await getCurrentUserId();
-    await prisma.workplace.deleteMany({
-      where: { id: workplaceId, userId },
+    // 조건을 삭제문에 함께 걸어, 확인과 삭제 사이에 기록이 생겨도 지워지지 않게 한다
+    const { count } = await prisma.workplace.deleteMany({
+      where: {
+        id: workplaceId,
+        userId,
+        workRecords: { none: {} },
+        budgetIncomeLines: { none: {} },
+      },
     });
+    if (count === 0 && (await prisma.workplace.findFirst({ where: { id: workplaceId, userId } }))) {
+      return {
+        success: false,
+        error: "근무 기록이나 예산 항목이 있어 삭제할 수 없어요. 퇴사 처리를 해주세요.",
+      };
+    }
     revalidatePath("/work");
     revalidatePath("/settings");
     revalidatePath("/", "page");

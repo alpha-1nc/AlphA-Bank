@@ -10,7 +10,7 @@ import {
 } from "@/lib/kst-week";
 import { computeMonthSalarySummary } from "@/lib/work-salary-summary";
 import { computeFulltimeMonthSalarySummary } from "@/lib/fulltime-salary-summary";
-import { isFulltimeWorkplace } from "@/lib/workplace-type";
+import { isFulltimeWorkplace, isMonthlyWorkplace } from "@/lib/workplace-type";
 
 function parseDateSafe(d: unknown): Date {
   return d instanceof Date ? d : new Date(d as string);
@@ -79,6 +79,8 @@ async function applyWorkplaceIncomeBudgetLines(workplaceId: string): Promise<voi
     where: { id: workplaceId },
   });
   if (!workplace) return;
+  // 월급제는 lib/monthly-salary 가 한 번만 넣는다. 여기서 덮어쓰거나 지우면 안 된다
+  if (isMonthlyWorkplace(workplace)) return;
 
   const userId = workplace.userId;
 

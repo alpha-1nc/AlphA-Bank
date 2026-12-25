@@ -9,6 +9,7 @@ import {
   normalizeSectionCategory,
   type CashFlowSection,
 } from "@/lib/cashflow-categories";
+import { isMonthlyWorkplace } from "@/lib/workplace-type";
 
 export interface AddCashFlowData {
   /** 섹션: INCOME | EXPENSE | SAVING */
@@ -126,15 +127,19 @@ export interface UpdateCashFlowData {
 /**
  * 개별 CashFlow(현금흐름)의 이름, 금액, 계좌, 섹션·카테고리, 이모지를 수정합니다.
  * 알바 근무지에서 동기화된 수입(workplaceId 있음)은 근무 기록에서만 갱신됩니다.
+ * 월급제 급여는 금액·이모지만 고칠 수 있습니다.
  */
 export async function updateCashFlow(id: string, data: UpdateCashFlowData) {
   const userId = await getCurrentUserId();
   const linked = await prisma.cashFlow.findFirst({
     where: { id, monthlyBudget: { userId } },
-    select: { workplaceId: true },
+    select: { workplace: { select: { type: true } } },
   });
   if (!linked) return;
-  if (linked.workplaceId) return;
+  if (linked.workplace) {
+    if (!isMonthlyWorkplace(linked.workplace)) return;
+    data = { amount: data.amount, emoji: data.emoji };
+  }
 
   const updateData: {
     title?: string;
@@ -234,9 +239,10 @@ export async function deleteCashFlow(id: string) {
   const userId = await getCurrentUserId();
   const row = await prisma.cashFlow.findFirst({
     where: { id, monthlyBudget: { userId } },
+    include: { workplace: { select: { type: true } } },
   });
   if (!row) return;
-  if (row.workplaceId) return;
+  if (row.workplace && !isMonthlyWorkplace(row.workplace)) return;
   await prisma.cashFlow.delete({ where: { id } });
   revalidatePath("/budget");
   revalidatePath("/");

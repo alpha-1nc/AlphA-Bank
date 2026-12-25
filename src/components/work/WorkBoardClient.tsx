@@ -44,8 +44,9 @@ export default function WorkBoardClient({ initialWorkplaces }: Props) {
   useEffect(() => {
     void runWorkBudgetSync();
   }, []);
+  /** 고를 수 있는 근무지. 퇴사한 곳도 과거 기록을 보도록 뒤에 둔다 */
   const active = useMemo(
-    () => workplaces.filter((w) => w.isActive),
+    () => [...workplaces].sort((a, b) => Number(b.isActive) - Number(a.isActive)),
     [workplaces]
   );
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -212,7 +213,7 @@ export default function WorkBoardClient({ initialWorkplaces }: Props) {
       />
 
       <WorkplaceSelector
-        workplaces={workplaces}
+        workplaces={active}
         selectedId={selectedId}
         onSelect={(id) => {
           monthPinnedRef.current = false;

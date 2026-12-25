@@ -13,13 +13,11 @@ type Props = {
 /** 보고 있는 근무지를 고르는 탭. 근무지 추가·관리는 설정 화면에서 한다. */
 export default function WorkplaceSelector({ workplaces, selectedId, onSelect }: Props) {
   const router = useRouter();
-  const active = workplaces.filter((w) => w.isActive);
-
-  if (active.length === 0) {
+  if (workplaces.length === 0) {
     return (
       <div className="rounded-card bg-card p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
         <p className="t7 text-fg-tertiary mb-4">
-          등록된 근무지가 없습니다. 설정에서 근무지를 추가해 주세요.
+          근무를 기록할 시급 근무지가 없어요. 월급제는 예산에 자동으로 들어가요.
         </p>
         <TextButton size="small" variant="arrow" onClick={() => router.push("/settings")}>
           설정으로 이동
@@ -36,13 +34,13 @@ export default function WorkplaceSelector({ workplaces, selectedId, onSelect }: 
         itemGap={8}
         ariaLabel="근무지"
         onChange={(index) => {
-          const w = active[index];
+          const w = workplaces[index];
           if (w) onSelect(w.id);
         }}
       >
-        {active.map((w) => (
+        {workplaces.map((w) => (
           <Tab.Item key={w.id} selected={selectedId === w.id}>
-            {w.name}
+            {w.isActive ? w.name : `${w.name} (퇴사)`}
           </Tab.Item>
         ))}
       </Tab>

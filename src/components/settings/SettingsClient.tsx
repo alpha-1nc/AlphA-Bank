@@ -22,6 +22,7 @@ import NotificationSettingsCard, { type NotificationSettingsValues } from "@/com
 import SettingsSection, { SettingsIconBox } from "@/components/settings/SettingsSection";
 import BudgetStartSettings from "@/components/settings/BudgetStartSettings";
 import type { BudgetRule } from "@/lib/budget-period";
+import { isPaydayTracked } from "@/lib/retirement";
 
 const CONFIRM_TEXT = "AlphA Inc.";
 
@@ -39,12 +40,17 @@ interface SettingsClientProps {
   budgetRule: BudgetRule;
   initialNotificationSettings: NotificationSettingsValues;
   initialWorkplaces: Workplace[];
+  /** 근무 기록이나 예산 항목이 있어 삭제할 수 없는 근무지 */
+  lockedWorkplaceIds: string[];
+  nextBudgetMonth: string;
 }
 
 export default function SettingsClient({
   budgetRule,
   initialNotificationSettings,
   initialWorkplaces,
+  lockedWorkplaceIds,
+  nextBudgetMonth,
 }: SettingsClientProps) {
   const [factoryResetOpen, setFactoryResetOpen] = useState(false);
   const [confirmInput, setConfirmInput] = useState("");
@@ -108,7 +114,7 @@ export default function SettingsClient({
 
       <NotificationSettingsCard
         initialSettings={initialNotificationSettings}
-        hasActiveWorkplace={initialWorkplaces.some((w) => w.isActive)}
+        hasActiveWorkplace={initialWorkplaces.some((w) => isPaydayTracked(w))}
       />
 
       {/* 데이터 관리 */}
@@ -164,7 +170,11 @@ export default function SettingsClient({
         />
       </SettingsSection>
 
-      <WorkplaceSettingsCard initialWorkplaces={initialWorkplaces} />
+      <WorkplaceSettingsCard
+        initialWorkplaces={initialWorkplaces}
+        lockedWorkplaceIds={lockedWorkplaceIds}
+        nextBudgetMonth={nextBudgetMonth}
+      />
 
       <footer className="pt-7 pb-4 text-center space-y-1">
         <p className="st12 numeric text-fg-disabled">v1.0.0</p>

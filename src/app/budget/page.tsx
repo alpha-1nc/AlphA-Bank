@@ -8,6 +8,7 @@ import { BudgetSummary } from "./BudgetSummary";
 import { CashFlowBoard } from "./CashFlowBoard";
 import { ImportPreviousMonthButton } from "./ImportPreviousMonthButton";
 import { BudgetHeader } from "./BudgetHeader";
+import { addMonthlySalaries, salaryLabel } from "@/lib/monthly-salary";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,12 @@ export default async function BudgetPage({
   const rawMonth = (typeof raw === "string" ? raw : raw?.[0]) ?? defaultMonth;
   const month = isValidMonth(rawMonth) ? rawMonth : defaultMonth;
 
+  const salaryWorkplaceIds = await addMonthlySalaries(userId, month, budgetRule);
   const budget = await getOrCreateMonthlyBudget(month, userId);
+  const transactions = budget.transactions.map((t) => ({
+    ...t,
+    salaryLabel: t.workplaceId && salaryWorkplaceIds.has(t.workplaceId) ? salaryLabel(month) : null,
+  }));
 
   const { totalIncome, totalExpense, totalSaving, livingBalance } = computeBudgetTotals(budget.transactions);
 
@@ -44,7 +50,7 @@ export default async function BudgetPage({
 
       <CashFlowBoard
         monthlyBudgetId={budget.id}
-        transactions={budget.transactions}
+        transactions={transactions}
         toolbarLeft={<ImportPreviousMonthButton currentMonth={month} />}
       />
     </div>

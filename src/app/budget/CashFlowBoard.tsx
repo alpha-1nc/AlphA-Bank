@@ -48,7 +48,7 @@ function CashFlowRow({
   onToggle: () => void;
 }) {
   const done = item.isCompleted;
-  const infoLine = [getCategoryLabel(item.type, item.category), item.workplaceId ? "알바" : null]
+  const infoLine = [getCategoryLabel(item.type, item.category), item.salaryLabel ?? (item.workplaceId ? "알바" : null)]
     .filter(Boolean)
     .join(" · ");
 
@@ -121,15 +121,14 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
     });
   }
 
-  function handleDelete(id: string, workplaceId?: string | null) {
-    if (workplaceId) return;
+  function handleDelete(id: string) {
     startToggleTransition(async () => {
       await deleteCashFlow(id);
     });
   }
 
   function handleEdit(item: CashFlowItem) {
-    if (item.workplaceId) setEmojiItem(item);
+    if (item.workplaceId && !item.salaryLabel) setEmojiItem(item);
     else setEditingItem(item);
   }
 
@@ -140,7 +139,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
       cancelButton: "취소",
     });
     if (!ok) return;
-    handleDelete(item.id, item.workplaceId);
+    handleDelete(item.id);
     setEditingItem(null);
   }
 

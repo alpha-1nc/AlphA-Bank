@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     }),
     prisma.workplace.findMany({
       where: { userId },
-      select: { name: true, isActive: true, paydayOfMonth: true },
+      select: { name: true, isActive: true, paydayOfMonth: true, type: true, resignDate: true },
     }),
   ]);
 

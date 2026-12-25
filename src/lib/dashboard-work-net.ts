@@ -3,7 +3,8 @@ import { getKstMonthRangeUtc } from "@/lib/kst-month-range";
 import { getKstCalendarYearMonth } from "@/lib/kst-date-key";
 import { computeMonthSalarySummary } from "@/lib/work-salary-summary";
 import { computeFulltimeMonthSalarySummary } from "@/lib/fulltime-salary-summary";
-import { isFulltimeWorkplace } from "@/lib/workplace-type";
+import { isFulltimeWorkplace, isMonthlyWorkplace } from "@/lib/workplace-type";
+import { isPaydayTracked } from "@/lib/retirement";
 import { earliestUnpaidWorkMonth } from "@/lib/work-pay-schedule";
 import { WORKPLACE_DEFAULTS } from "@/lib/workplace-client";
 import type { WorkRecord } from "@/generated/prisma";
@@ -14,7 +15,14 @@ export type DashboardWorkNetResult = {
   /** 카드에 표시하는 근무월 라벨 (근무지마다 월이 다를 수 있음) */
   monthLabel: string;
   /** 활성 근무지별 정보 (지급일 D-day 계산용). workMinutes는 알바 근무 기록 기준 총 근무 분 */
-  workplaces: { id: string; name: string; paydayOfMonth: number; workMinutes: number }[];
+  workplaces: {
+    id: string;
+    name: string;
+    type: string;
+    monthlyNetPay: number | null;
+    paydayOfMonth: number;
+    workMinutes: number;
+  }[];
   /** workplaces[].workMinutes 합 */
   totalWorkMinutes: number;
   /** 실수령 계산 대상 근무월의 근무 기록 수 (0이면 기록 없음) */
@@ -44,14 +52,17 @@ function formatDashboardWorkMonthLabel(
 }
 
 /**
- * 활성 근무지별로 '아직 받지 않은 가장 이른 근무월' 실수령을 합산 (KST·월급일 반영).
+ * 급여가 남은 근무지(재직 중 + 마지막 급여 전인 퇴사)를 돌려주고, 시급 근무지별로 '아직 받지 않은 가장 이른 근무월' 실수령을 합산 (KST·월급일 반영).
  */
 export async function getDashboardWorkNet(userId: string): Promise<DashboardWorkNetResult> {
-  const workplaces = await prisma.workplace.findMany({
-    where: { userId, isActive: true },
+  const rows = await prisma.workplace.findMany({
+    where: { userId },
     select: {
       id: true,
       name: true,
+      isActive: true,
+      resignDate: true,
+      monthlyNetPay: true,
       paydayOfMonth: true,
       type: true,
       monthlyBaseSalary: true,
@@ -59,6 +70,7 @@ export async function getDashboardWorkNet(userId: string): Promise<DashboardWork
       taxDependents: true,
     },
   });
+  const workplaces = rows.filter((w) => isPaydayTracked(w));
 
   const kst = getKstCalendarYearMonth();
   const fallbackLabel = `${kst.year}년 ${kst.month}월`;
@@ -118,13 +130,15 @@ export async function getDashboardWorkNet(userId: string): Promise<DashboardWork
   let recordCount = 0;
   const minutesByWorkplace = new Map<string, number>();
   for (const row of perWpMonth) {
+    const wp = workplaces.find((w) => w.id === row.id);
+    // 월급제 금액은 근무 기록과 무관하므로 합산하지 않는다
+    if (wp && isMonthlyWorkplace(wp)) continue;
     const recs = byWorkplace.get(row.id) ?? [];
     // 근무지별 대상 근무월(KST)에 속한 기록 수 (계산 입력은 그대로 두고 개수만 셈)
     const range = getKstMonthRangeUtc(row.year, row.month);
     recordCount += recs.filter(
       (r) => r.date >= range.startInclusive && r.date <= range.endInclusive
     ).length;
-    const wp = workplaces.find((w) => w.id === row.id);
     if (wp && isFulltimeWorkplace(wp)) {
       netPay += computeFulltimeMonthSalarySummary(recs, wp, row.year, row.month)
         .netPay;
@@ -144,6 +158,8 @@ export async function getDashboardWorkNet(userId: string): Promise<DashboardWork
     workplaces: workplaces.map((w) => ({
       id: w.id,
       name: w.name,
+      type: w.type,
+      monthlyNetPay: w.monthlyNetPay,
       paydayOfMonth: w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth,
       workMinutes: minutesByWorkplace.get(w.id) ?? 0,
     })),

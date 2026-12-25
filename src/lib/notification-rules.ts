@@ -1,6 +1,7 @@
 import { getBudgetPeriodRange, getCurrentBudgetMonth, type BudgetRule } from "@/lib/budget-period";
 import { formatKstDateKey } from "@/lib/kst-date-key";
 import { getNextPayday, resolvePayday } from "@/lib/payday";
+import { getLastPaydayKey, isPaydayTracked } from "@/lib/retirement";
 import { addDaysToKey, getKstNow, localDateToKey } from "@/lib/kst-now";
 
 export type NotificationType = "budget_start" | "uncompleted" | "payday_eve" | "mid_cycle";
@@ -16,6 +17,8 @@ export interface RuleWorkplace {
   name: string;
   isActive: boolean;
   paydayOfMonth: number;
+  type?: string | null;
+  resignDate?: string | null;
 }
 
 export interface RuleInput {
@@ -74,7 +77,8 @@ export function getDueNotifications(input: RuleInput): DueNotification[] {
     });
   }
 
-  const active = input.workplaces.filter((w) => w.isActive);
+  // 재직 중이거나, 퇴사했어도 마지막 급여가 남은 근무지
+  const active = input.workplaces.filter((w) => isPaydayTracked(w, now));
 
   // 월급 전날 (보정된 실제 지급일 - 1일)
   if (settings.notifyPaydayEve && active.length > 0) {
@@ -93,12 +97,15 @@ export function getDueNotifications(input: RuleInput): DueNotification[] {
   }
 
   // 월급 +15일 (가장 최근 보정된 지급일 기준)
-  if (settings.notifyMidCycle && active.length > 0) {
-    const hit = active.some((w) => {
+  const paid = input.workplaces.filter((w) => w.isActive || w.resignDate);
+  if (settings.notifyMidCycle && paid.length > 0) {
+    const hit = paid.some((w) => {
       const thisMonth = formatKstDateKey(resolvePayday(today.year, today.month, w.paydayOfMonth));
       const pm = today.month === 1 ? { y: today.year - 1, m: 12 } : { y: today.year, m: today.month - 1 };
       const prevMonth = formatKstDateKey(resolvePayday(pm.y, pm.m, w.paydayOfMonth));
       const latest = thisMonth <= today.key ? thisMonth : prevMonth;
+      const last = w.isActive ? null : getLastPaydayKey(w);
+      if (last && latest > last) return false;
       return addDaysToKey(latest, 15) === today.key;
     });
     if (hit) {
