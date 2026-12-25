@@ -34,10 +34,12 @@ export function ScheduleRow({
   item,
   onClick,
   horizontalPadding,
+  border = "none",
 }: {
   item: ScheduleItem;
   onClick: () => void;
   horizontalPadding?: "small";
+  border?: "indented" | "none";
 }) {
   const type = item.type as ScheduleType;
   const used = usedDays(item);
@@ -45,7 +47,7 @@ export function ScheduleRow({
     <ListRow
       withTouchEffect
       withArrow
-      border="none"
+      border={border}
       verticalPadding="medium"
       horizontalPadding={horizontalPadding}
       onClick={onClick}

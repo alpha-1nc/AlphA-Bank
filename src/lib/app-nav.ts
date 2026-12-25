@@ -21,7 +21,7 @@ export const APP_NAV_ITEMS: readonly AppNavItem[] = [
   { href: "/", label: "대시보드", shortLabel: "홈", icon: LayoutDashboard },
   { href: "/asset", label: "계좌 목록", shortLabel: "계좌", icon: Landmark },
   { href: "/budget", label: "월별 예산", shortLabel: "예산", icon: Wallet },
-  { href: "/work", label: "근무", shortLabel: "근무", icon: Briefcase },
+  { href: "/work", label: "근무 관리", shortLabel: "근무", icon: Briefcase },
   { href: "/subscription", label: "구독 관리", shortLabel: "구독", icon: RefreshCw },
   { href: "/bucket", label: "머니 버킷리스트", shortLabel: "버킷", icon: Star },
   { href: "/settings", label: "설정", shortLabel: "설정", icon: Settings },

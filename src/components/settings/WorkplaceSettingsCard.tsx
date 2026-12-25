@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { Fragment, useEffect, useState, useTransition } from "react";
 import { AMOUNT_INPUT_FORMAT } from "@/lib/number-input";
 import { useRouter } from "next/navigation";
 import { Briefcase, Check, ChevronDown, ChevronLeft } from "lucide-react";
@@ -392,7 +392,25 @@ export default function WorkplaceSettingsCard({
               />
             }
           />
-          {pastOpen && past.map((w, i) => workplaceRow(w, i === past.length - 1))}
+          {pastOpen &&
+            past.map((w, i) => {
+              const last = i === past.length - 1;
+              if (w.type === WORKPLACE_TYPE.MONTHLY) return workplaceRow(w, last);
+              return (
+                <Fragment key={w.id}>
+                  {workplaceRow(w, true)}
+                  <ListRow
+                    withTouchEffect
+                    withArrow
+                    border={last ? "none" : "indented"}
+                    verticalPadding="small"
+                    onClick={() => router.push(`/work?past=${w.id}`)}
+                    left={<span className="block w-9" aria-hidden />}
+                    contents={<span className="t6 font-medium text-primary">근무 기록 보기</span>}
+                  />
+                </Fragment>
+              );
+            })}
         </SettingsSection>
       )}
       {error && !sheetOpen && (

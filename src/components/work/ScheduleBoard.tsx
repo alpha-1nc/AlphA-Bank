@@ -77,7 +77,7 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
         lowerGap={0}
         title={
           <div className="flex min-w-0 items-center gap-2">
-            <Top.TitleParagraph size={22}>근무</Top.TitleParagraph>
+            <Top.TitleParagraph size={22}>근무 관리</Top.TitleParagraph>
             <Badge color="grey" variant="weak" size="small">
               {workplace.name}
             </Badge>
@@ -135,10 +135,18 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
       />
 
       <section className="overflow-hidden rounded-card bg-card py-2">
+        <h2 className="t5 numeric px-6 pb-1 pt-4 font-bold text-foreground">{view.month}월 일정</h2>
         {monthItems.length === 0 ? (
           <p className="t7 px-6 py-4 text-center text-fg-tertiary">이번 달 일정이 없어요. 날짜를 눌러 추가해요.</p>
         ) : (
-          monthItems.map((s) => <ScheduleRow key={s.id} item={s} onClick={() => openDay(s.startDate, s)} />)
+          monthItems.map((s, i) => (
+            <ScheduleRow
+              key={s.id}
+              item={s}
+              border={i === monthItems.length - 1 ? "none" : "indented"}
+              onClick={() => openDay(s.startDate, s)}
+            />
+          ))
         )}
       </section>
 

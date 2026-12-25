@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, ListRow, TextButton } from "@/components/ui";
-import SettingsSection from "@/components/settings/SettingsSection";
+import { Badge, TextButton } from "@/components/ui";
 import ScheduleBoard from "@/components/work/ScheduleBoard";
 import WorkBoardClient from "@/components/work/WorkBoardClient";
 import WorkplaceSelector from "@/components/work/WorkplaceSelector";
@@ -20,10 +19,8 @@ type Props = {
   grants: (LeaveGrantItem & { workplaceId: string })[];
 };
 
-/** 월급제는 근무 일정, 재직 중인 시급 근무지는 급여 계산기. 퇴사한 시급 근무지는 맨 아래에서 들어간다 */
+/** 월급제는 근무 일정, 재직 중인 시급 근무지는 급여 계산기. 퇴사한 시급 근무지는 설정의 지난 근무지에서 들어간다 */
 export default function WorkHome({ workplaces, schedules, grants }: Props) {
-  const router = useRouter();
-
   /** 예산 수입 동기화는 Server Action에서만 수행. 지난 기록 보기(PastWork)에서는 실행하지 않는다 */
   useEffect(() => {
     void runWorkBudgetSync();
@@ -37,7 +34,6 @@ export default function WorkHome({ workplaces, schedules, grants }: Props) {
       ...monthly.filter((w) => !w.isActive),
     ];
   }, [workplaces]);
-  const past = workplaces.filter((w) => !isMonthlyWorkplace(w) && !w.isActive);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = tabs.find((w) => w.id === selectedId) ?? tabs[0] ?? null;
@@ -46,7 +42,19 @@ export default function WorkHome({ workplaces, schedules, grants }: Props) {
     [selected]
   );
 
-  const selector = <WorkplaceSelector workplaces={tabs} selectedId={selected?.id ?? null} onSelect={setSelectedId} />;
+  const selector = (
+    <WorkplaceSelector
+      workplaces={tabs}
+      selectedId={selected?.id ?? null}
+      onSelect={setSelectedId}
+      // 탭이 없는데 근무지가 있으면 퇴사한 시급 근무지만 남은 경우
+      emptyText={
+        workplaces.length > 0
+          ? "재직 중인 근무지가 없어요. 지난 근무 기록은 설정에서 볼 수 있어요."
+          : undefined
+      }
+    />
+  );
 
   return (
     <div className={PAGE}>
@@ -63,32 +71,6 @@ export default function WorkHome({ workplaces, schedules, grants }: Props) {
       ) : (
         <WorkBoardClient key={selected.id} initialWorkplaces={hourly} selector={selector} />
       )}
-
-      {past.length > 0 && (
-        <SettingsSection title="지난 알바 기록">
-          {past.map((w, i) => (
-            <ListRow
-              key={w.id}
-              withTouchEffect
-              withArrow
-              border={i === past.length - 1 ? "none" : "indented"}
-              verticalPadding="medium"
-              onClick={() => router.push(`/work?past=${w.id}`)}
-              contents={
-                <ListRow.Texts
-                  type="2RowTypeA"
-                  top={w.name}
-                  bottom={
-                    <span className="numeric">
-                      {w.resignDate ? `${w.resignDate.replaceAll("-", ".")} 퇴사` : "퇴사"}
-                    </span>
-                  }
-                />
-              }
-            />
-          ))}
-        </SettingsSection>
-      )}
     </div>
   );
 }
@@ -104,8 +86,8 @@ export function PastWork({ workplace }: { workplace: Workplace }) {
         initialWorkplaces={list}
         selector={
           <div className="flex items-center justify-between gap-3">
-            <TextButton size="small" variant="clear" onClick={() => router.push("/work")}>
-              근무로 돌아가기
+            <TextButton size="small" variant="clear" onClick={() => router.push("/settings")}>
+              설정으로 돌아가기
             </TextButton>
             <span className="flex min-w-0 items-center gap-2">
               <span className="t6 truncate font-semibold text-foreground">{workplace.name}</span>
