@@ -576,7 +576,7 @@ export default function WorkplaceSettingsCard({
               )}
             </div>
             {editing && kind === "monthly" && (
-              <p className="t7 text-fg-tertiary">이미 만든 예산은 그대로예요.</p>
+              <p className="t7 text-fg-tertiary">다음에 만들어지는 예산부터 적용돼요. 한 달만 다르면 월별 예산에서 고쳐주세요.</p>
             )}
             {error && (
               <p className="t7 text-negative" role="alert">

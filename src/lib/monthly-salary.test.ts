@@ -22,6 +22,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { prisma } from "@/lib/prisma";
 import { addMonthlySalaries, salaryLabel } from "@/lib/monthly-salary";
+import { getCurrentBudgetMonth } from "@/lib/budget-period";
 import { getLastPaydayKey, isPaydayTracked } from "@/lib/retirement";
 import { getDueNotifications } from "@/lib/notification-rules";
 import { syncAllWorkplacesIncomeBudgetForUser } from "@/lib/work-budget-sync";
@@ -77,22 +78,44 @@ describe("월급 자동 입력", () => {
     await Promise.all(Array.from({ length: 5 }, () => open("2026-12")));
     await open("2026-12");
     const got = await lines();
-    expect(got).toHaveLength(1);
+    expect(got.map((l) => l.monthlyBudget.month)).toEqual(["2026-11", "2026-12"]);
     expect(got[0]).toMatchObject({ type: "INCOME", title: "회사", amount: 3_000_000 });
     expect(salaryLabel("2027-01")).toBe("12월 급여");
     expect(salaryLabel("2027-02")).toBe("1월 급여");
   });
 
-  it("시작 월 전과 다음 예산 월 뒤에는 만들지 않는다", async () => {
+  const months = async () => (await lines()).map((l) => l.monthlyBudget.month);
+
+  it("다음 예산 월은 그 달을 열 때만, 그 뒤와 시작 월 전은 만들지 않는다", async () => {
     await monthly();
-    for (const m of ["2026-10", "2027-02", "2026-11", "2027-01"]) await open(m);
-    expect((await lines()).map((l) => l.monthlyBudget.month)).toEqual(["2026-11", "2027-01"]);
+    for (const m of ["2026-10", "2027-02", "2026-12"]) await open(m);
+    expect(await months()).toEqual(["2026-11", "2026-12"]);
+    await open("2027-01");
+    expect(await months()).toEqual(["2026-11", "2026-12", "2027-01"]);
+  });
+
+  it("두 달 넘게 안 열었다가 열면 빠진 달을 모두 채우고, 지운 달은 다시 안 만든다", async () => {
+    await monthly({ salaryStartMonth: "2026-09" });
+    const openAt = (iso: string) => {
+      const at = new Date(iso);
+      return addMonthlySalaries(JK_USER_ID, getCurrentBudgetMonth(rule, at), rule, at);
+    };
+    await openAt("2026-09-15T03:00:00Z");
+    expect(await months()).toEqual(["2026-09"]);
+    await deleteCashFlow((await lines())[0].id);
+
+    await openAt("2026-12-26T03:00:00Z");
+    expect(await months()).toEqual(["2026-10", "2026-11", "2026-12"]);
+
+    await deleteCashFlow((await lines())[1].id); // 11월
+    await openAt("2027-03-02T03:00:00Z");
+    expect(await months()).toEqual(["2026-10", "2026-12", "2027-01", "2027-02", "2027-03"]);
   });
 
   it("지운 뒤에는 다시 만들지 않는다", async () => {
     await monthly();
     await open("2026-12");
-    await deleteCashFlow((await lines())[0].id);
+    for (const l of await lines()) await deleteCashFlow(l.id);
     await open("2026-12");
     expect(await lines()).toHaveLength(0);
   });
@@ -126,11 +149,11 @@ describe("월급 자동 입력", () => {
     expect(await lines()).toEqual(before);
   });
 
-  it("퇴사하면 마지막 급여가 속한 예산 월까지만 만든다", async () => {
-    const w = await monthly();
-    await retireWorkplace(w.id, "2026-11-20"); // 마지막 급여 12/10
-    for (const m of ["2026-11", "2026-12", "2027-01"]) await open(m);
-    expect((await lines()).map((l) => l.monthlyBudget.month)).toEqual(["2026-11", "2026-12"]);
+  it("퇴사하면 빠진 달을 채워도 마지막 급여가 속한 예산 월을 넘기지 않는다", async () => {
+    const w = await monthly({ salaryStartMonth: "2026-09" });
+    await retireWorkplace(w.id, "2026-10-20"); // 마지막 급여 11/10
+    for (const m of ["2026-12", "2027-01"]) await open(m);
+    expect((await lines()).map((l) => l.monthlyBudget.month)).toEqual(["2026-09", "2026-10", "2026-11"]);
   });
 });
 
@@ -178,7 +201,7 @@ describe("삭제와 퇴사 처리", () => {
     expect((await deleteWorkplace(hourly.id)).success).toBe(false);
     expect(await prisma.workplace.count()).toBe(2);
     expect(await prisma.workRecord.count()).toBe(1);
-    expect(await lines()).toHaveLength(1);
+    expect(await lines()).toHaveLength(2);
 
     const empty = await monthly();
     expect((await deleteWorkplace(empty.id)).success).toBe(true);
