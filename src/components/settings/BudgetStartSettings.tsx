@@ -82,7 +82,7 @@ export default function BudgetStartSettings({ budgetRule }: { budgetRule: Budget
   return (
     <SettingsSection
       title="예산 기준일"
-      note="기준일이 1~15일이면 그 달에, 16일 이후면 전달에 예산 기간이 시작돼요. 고른 적용 시작 월분부터 바뀌어요."
+      note="예산이 시작되는 날이에요. 고른 달부터 바뀌고, 지난 예산은 그대로예요."
     >
       <ListRow
         withTouchEffect

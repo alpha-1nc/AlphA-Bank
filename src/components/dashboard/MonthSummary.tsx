@@ -68,8 +68,8 @@ export default function MonthSummary({
 
       <div className="mt-3 divide-y divide-divider">
         {rows.map((r) => (
-          <div key={r.label} className="flex items-center gap-2 py-3">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${r.dot}`} aria-hidden />
+          <div key={r.label} className="flex items-start gap-2 py-3">
+            <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${r.dot}`} aria-hidden />
             <span className="t6 flex-1 text-fg-secondary">{r.label}</span>
             <div className="text-right">
               <p className="t6 numeric font-bold text-foreground">{formatWon(r.value)}</p>

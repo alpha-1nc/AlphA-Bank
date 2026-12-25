@@ -1,7 +1,6 @@
 "use client";
 
 import { Top } from "@/components/ui";
-import BudgetMonthLabel from "@/components/BudgetMonthLabel";
 import type { BudgetRule } from "@/lib/budget-period";
 import { MonthNav } from "./MonthNav";
 
@@ -17,9 +16,7 @@ export function BudgetHeader({ month, budgetRule }: { month: string; budgetRule:
         upperGap={0}
         lowerGap={0}
         title={
-          <Top.TitleParagraph size={22}>
-            <BudgetMonthLabel month={month} budgetRule={budgetRule} />
-          </Top.TitleParagraph>
+          <Top.TitleParagraph size={22}>월별 예산</Top.TitleParagraph>
         }
         subtitleBottom={<Top.SubtitleParagraph size={15}>월간 예산 수립, 집행 추적</Top.SubtitleParagraph>}
         right={<MonthNav currentMonth={month} budgetRule={budgetRule} />}
