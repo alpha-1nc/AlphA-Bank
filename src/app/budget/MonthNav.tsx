@@ -108,21 +108,17 @@ export function MonthNav({
               key={mo}
               type="button"
               aria-current={selected ? "date" : undefined}
+              aria-label={`${Number(mo)}월, ${budgetPeriodText(month, budgetRule)}${isToday ? ", 이번 예산 월" : ""}`}
               onClick={() => goTo(month)}
               className={cn(
-                "relative flex flex-col items-center rounded-control py-2 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                "relative flex h-11 items-center justify-center rounded-control touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                 selected ? "bg-accent-soft" : "hover:bg-divider"
               )}
             >
               {isToday && (
-                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary">
-                  <span className="sr-only">이번 예산 월</span>
-                </span>
+                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
               )}
               <span className="t6 numeric font-bold text-foreground">{Number(mo)}월</span>
-              <span className="st12 numeric whitespace-nowrap text-fg-tertiary">
-                {budgetPeriodText(month, budgetRule)}
-              </span>
             </button>
           );
         })}
@@ -163,7 +159,7 @@ export function MonthNav({
         {open && isDesktop && (
           <div
             ref={panelRef}
-            className="absolute -right-11 top-full mt-2 z-50 w-[320px] rounded-control border border-divider bg-card p-3 animate-in fade-in-0 zoom-in-95"
+            className="absolute -right-11 top-full mt-2 z-50 w-[240px] rounded-control border border-divider bg-card p-3 animate-in fade-in-0 zoom-in-95"
           >
             {picker}
           </div>
