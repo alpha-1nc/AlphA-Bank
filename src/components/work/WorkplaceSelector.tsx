@@ -17,7 +17,7 @@ export default function WorkplaceSelector({ workplaces, selectedId, onSelect }: 
     return (
       <div className="rounded-card bg-card p-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
         <p className="t7 text-fg-tertiary mb-4">
-          근무를 기록할 시급 근무지가 없어요. 월급제는 예산에 자동으로 들어가요.
+          등록된 근무지가 없어요.
         </p>
         <TextButton size="small" variant="arrow" onClick={() => router.push("/settings")}>
           설정으로 이동

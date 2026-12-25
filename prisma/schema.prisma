@@ -154,6 +154,8 @@ model Workplace {
   updatedAt                 DateTime     @updatedAt
   workRecords               WorkRecord[]
   budgetIncomeLines         CashFlow[]   // 월별 예산에 자동 반영된 실수령 수입 (근무지당 월 1건)
+  schedules                 WorkSchedule[]
+  leaveGrants               LeaveGrant[]
 
   @@index([userId])
 }
@@ -188,6 +190,33 @@ model WorkRecord {
 
   @@index([workplaceId])
   @@index([date])
+}
+
+/// 월급제 근무 일정 (연차·반차·리프레시·콜대기)
+model WorkSchedule {
+  id          String    @id @default(uuid())
+  workplaceId String
+  workplace   Workplace @relation(fields: [workplaceId], references: [id], onDelete: Cascade)
+  type        String    // ANNUAL | HALF | REFRESH | ONCALL
+  startDate   String    // "YYYY-MM-DD"
+  endDate     String    // "YYYY-MM-DD" (하루면 startDate 와 같음)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workplaceId])
+}
+
+/// 휴가를 받은 기록. 입사 1년 안의 자동 연차는 저장하지 않고 계산한다
+model LeaveGrant {
+  id          String    @id @default(uuid())
+  workplaceId String
+  workplace   Workplace @relation(fields: [workplaceId], references: [id], onDelete: Cascade)
+  kind        String    // ANNUAL | REFRESH
+  days        Float     // 0.5 단위, 정정용 음수 허용
+  grantedDate String    // "YYYY-MM-DD"
+  createdAt   DateTime  @default(now())
+
+  @@index([workplaceId])
 }
 
 /// 월급제 급여를 예산에 넣은 이력. 항목을 고치거나 지워도 남아서 다시 만들지 않는다.

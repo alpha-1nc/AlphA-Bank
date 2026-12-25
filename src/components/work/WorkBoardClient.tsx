@@ -1,14 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Top } from "@/components/ui";
-import WorkplaceSelector from "@/components/work/WorkplaceSelector";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Badge, Top, useToast } from "@/components/ui";
 import WorkCalendar from "@/components/work/WorkCalendar";
 import WorkRecordModal from "@/components/work/WorkRecordModal";
 import WorkSummaryBoard from "@/components/work/WorkSummaryBoard";
 import MonthlySalaryChart from "@/components/work/MonthlySalaryChart";
 import { getWorkRecordsByDateRange } from "@/actions/workRecord.actions";
-import { runWorkBudgetSync } from "@/actions/workBudgetSync.actions";
 import { getKstWideFetchRangeUtc } from "@/lib/kst-month-range";
 import { formatKstDateKey } from "@/lib/kst-date-key";
 import { monthKeyFromDateKey } from "@/lib/kst-week";
@@ -31,19 +29,20 @@ function parseDateSafe(d: unknown): Date {
 
 type Props = {
   initialWorkplaces: Workplace[];
+  /** 근무지 고르기 등 제목 아래에 둘 것 */
+  selector?: ReactNode;
+  /** 퇴사한 근무지: 등록·수정·삭제 없이 보기만 */
+  readOnly?: boolean;
 };
 
-export default function WorkBoardClient({ initialWorkplaces }: Props) {
+export default function WorkBoardClient({ initialWorkplaces, selector, readOnly = false }: Props) {
+  const { openToast } = useToast();
   const [workplaces, setWorkplaces] = useState<Workplace[]>(initialWorkplaces);
 
   useEffect(() => {
     setWorkplaces(initialWorkplaces);
   }, [initialWorkplaces]);
 
-  /** 예산 수입 동기화는 Server Action에서만 수행 (SSR에서 revalidatePath 금지·청크 오류 방지) */
-  useEffect(() => {
-    void runWorkBudgetSync();
-  }, []);
   /** 고를 수 있는 근무지. 퇴사한 곳도 과거 기록을 보도록 뒤에 둔다 */
   const active = useMemo(
     () => [...workplaces].sort((a, b) => Number(b.isActive) - Number(a.isActive)),
@@ -183,13 +182,17 @@ export default function WorkBoardClient({ initialWorkplaces }: Props) {
   }
 
   function handleDayClick(day: Date) {
+    if (readOnly) {
+      openToast("퇴사한 근무지는 보기만 할 수 있어요", { type: "bottom" });
+      return;
+    }
     setModalDay(day);
     setModalSeq((n) => n + 1);
     setModalOpen(true);
   }
 
   return (
-    <div className="px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
+    <div className="space-y-7 min-w-0">
       {/* md 미만은 모바일 상단 바에 제목이 있어 Top 을 렌더하지 않는다 (월 이동은 캘린더 헤더) */}
       <Top
         className="hidden px-0 md:block"
@@ -212,14 +215,7 @@ export default function WorkBoardClient({ initialWorkplaces }: Props) {
         }
       />
 
-      <WorkplaceSelector
-        workplaces={active}
-        selectedId={selectedId}
-        onSelect={(id) => {
-          monthPinnedRef.current = false;
-          setSelectedId(id);
-        }}
-      />
+      {selector}
 
       {loadError && (
         <p
@@ -256,7 +252,7 @@ export default function WorkBoardClient({ initialWorkplaces }: Props) {
             onJumpToMonth={handleJumpToMonth}
           />
 
-          {modalDay && (
+          {!readOnly && modalDay && (
             <WorkRecordModal
               key={`${selected.id}-${formatKstDateKey(modalDay)}-${modalSeq}`}
               open={modalOpen}

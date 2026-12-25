@@ -8,6 +8,7 @@ import type { Workplace } from "@/generated/prisma";
 import { normalizeWorkplaceForClient } from "@/lib/workplace-client";
 import { syncWorkplaceIncomeBudgetLines } from "@/lib/work-budget-sync";
 import { WORKPLACE_TYPE } from "@/lib/workplace-type";
+import { isDateKey } from "@/lib/work-schedule";
 import { allowancesToJsonValue } from "@/lib/workplace-fulltime-json";
 import type { Prisma } from "@/generated/prisma";
 import { computeOrdinaryHourlyWage } from "@/utils/fulltime-calculator";
@@ -71,6 +72,10 @@ function validateMonthly(netPay: number, startMonth: string): string | null {
   return null;
 }
 
+function validateHireDate(hireDate: string | null | undefined): string | null {
+  return hireDate && !isDateKey(hireDate) ? "입사일을 올바르게 입력해 주세요." : null;
+}
+
 /** 월급제는 이름·월급일·월 실수령액·시작 월만 받는다 */
 export type MonthlyWorkplaceInput = {
   name: string;
@@ -78,6 +83,8 @@ export type MonthlyWorkplaceInput = {
   paydayOfMonth: number;
   monthlyNetPay: number;
   salaryStartMonth: string;
+  /** 연차 자동 계산에 쓰는 입사일 (선택). 빼면 저장된 값을 유지 */
+  hireDate?: string | null;
 };
 
 export type CreateWorkplaceInput = {
@@ -109,7 +116,8 @@ export async function createWorkplace(
       return { success: false, error: pe };
     }
     if (data.type === WORKPLACE_TYPE.MONTHLY) {
-      const me = validateMonthly(data.monthlyNetPay, data.salaryStartMonth);
+      const me =
+        validateMonthly(data.monthlyNetPay, data.salaryStartMonth) ?? validateHireDate(data.hireDate);
       if (me) {
         return { success: false, error: me };
       }
@@ -124,8 +132,10 @@ export async function createWorkplace(
           paydayOfMonth: data.paydayOfMonth,
           monthlyNetPay: data.monthlyNetPay,
           salaryStartMonth: data.salaryStartMonth,
+          hireDate: data.hireDate || null,
         },
       });
+      revalidatePath("/work");
       revalidatePath("/settings");
       revalidatePath("/budget");
       revalidatePath("/", "page");
@@ -250,7 +260,8 @@ export async function updateWorkplace(
     }
 
     if (data.type === WORKPLACE_TYPE.MONTHLY) {
-      const me = validateMonthly(data.monthlyNetPay, data.salaryStartMonth);
+      const me =
+        validateMonthly(data.monthlyNetPay, data.salaryStartMonth) ?? validateHireDate(data.hireDate);
       if (me) {
         return { success: false, error: me };
       }
@@ -262,8 +273,10 @@ export async function updateWorkplace(
           paydayOfMonth: data.paydayOfMonth,
           monthlyNetPay: data.monthlyNetPay,
           salaryStartMonth: data.salaryStartMonth,
+          hireDate: data.hireDate === undefined ? undefined : data.hireDate || null,
         },
       });
+      revalidatePath("/work");
       revalidatePath("/settings");
       revalidatePath("/budget");
       revalidatePath("/", "page");
@@ -480,12 +493,14 @@ export async function deleteWorkplace(
         userId,
         workRecords: { none: {} },
         budgetIncomeLines: { none: {} },
+        schedules: { none: {} },
+        leaveGrants: { none: {} },
       },
     });
     if (count === 0 && (await prisma.workplace.findFirst({ where: { id: workplaceId, userId } }))) {
       return {
         success: false,
-        error: "근무 기록이나 예산 항목이 있어 삭제할 수 없어요. 퇴사 처리를 해주세요.",
+        error: "근무 기록·일정·휴가 기록·예산 항목이 있어 삭제할 수 없어요. 퇴사 처리를 해주세요.",
       };
     }
     revalidatePath("/work");

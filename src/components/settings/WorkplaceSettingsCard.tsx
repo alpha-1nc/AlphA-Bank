@@ -56,7 +56,7 @@ const PAY_PERIOD_SELECT_OPTIONS = [
 
 type Props = {
   initialWorkplaces: Workplace[];
-  /** 근무 기록이나 예산 항목이 있어 삭제할 수 없는 근무지 */
+  /** 근무 기록·일정·휴가 기록·예산 항목이 있어 삭제할 수 없는 근무지 */
   lockedWorkplaceIds: string[];
   /** 월급제 자동 입력 시작 월 기본값 */
   nextBudgetMonth: string;
@@ -112,6 +112,7 @@ export default function WorkplaceSettingsCard({
   const [kind, setKind] = useState<"hourly" | "monthly">("hourly");
   const [netPay, setNetPay] = useState("");
   const [startMonth, setStartMonth] = useState(nextBudgetMonth);
+  const [hireDate, setHireDate] = useState("");
   const [resignDate, setResignDate] = useState("");
   const [pastOpen, setPastOpen] = useState(false);
   const [payday, setPayday] = useState("10");
@@ -133,6 +134,7 @@ export default function WorkplaceSettingsCard({
     setKind("hourly");
     setNetPay("");
     setStartMonth(nextBudgetMonth);
+    setHireDate("");
     setPayday(String(WORKPLACE_DEFAULTS.paydayOfMonth));
     setPayMode(PAY_PERIOD_MODE.CALENDAR_MONTH);
     setError(null);
@@ -149,6 +151,7 @@ export default function WorkplaceSettingsCard({
     setKind(w.type === WORKPLACE_TYPE.MONTHLY ? "monthly" : "hourly");
     setNetPay(w.monthlyNetPay != null ? String(w.monthlyNetPay) : "");
     setStartMonth(w.salaryStartMonth ?? nextBudgetMonth);
+    setHireDate(w.hireDate ?? "");
     setPayday(String(w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth));
     setPayMode(
       (w.payPeriodMode ?? WORKPLACE_DEFAULTS.payPeriodMode) ===
@@ -202,6 +205,7 @@ export default function WorkplaceSettingsCard({
         paydayOfMonth,
         monthlyNetPay,
         salaryStartMonth: startMonth,
+        hireDate: hireDate || null,
       };
       submit(
         () => (editing ? updateWorkplace({ ...input, workplaceId: editing.id }) : createWorkplace(input)),
@@ -268,8 +272,8 @@ export default function WorkplaceSettingsCard({
       const retire = await openConfirm({
         title: "삭제할 수 없어요",
         description: w.isActive
-          ? "근무 기록이나 예산 항목이 있는 근무지예요. 대신 퇴사 처리를 해주세요."
-          : "근무 기록이나 예산 항목이 있는 근무지라 지난 근무지에 남겨둬요.",
+          ? "기록이나 일정, 예산 항목이 있는 근무지예요. 대신 퇴사 처리를 해주세요."
+          : "기록이나 일정, 예산 항목이 있는 근무지라 지난 근무지에 남겨둬요.",
         confirmButton: w.isActive ? "퇴사 처리" : "확인",
         cancelButton: "닫기",
       });
@@ -527,6 +531,16 @@ export default function WorkplaceSettingsCard({
               value={kind === "monthly" ? netPay : hourly}
               onChange={(e) => (kind === "monthly" ? setNetPay : setHourly)(e.target.value)}
             />
+            {kind === "monthly" && (
+              <TextField
+                variant="box"
+                label="입사일 (선택)"
+                labelOption="sustain"
+                type="date"
+                value={hireDate}
+                onChange={(e) => setHireDate(e.target.value)}
+              />
+            )}
             <div className="-mx-6 flex flex-col">
               {kind === "hourly" && (
                 <>

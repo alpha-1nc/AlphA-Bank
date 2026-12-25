@@ -1,25 +1,40 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { normalizeWorkplacesForClient } from "@/lib/workplace-client";
-import { WORKPLACE_TYPE } from "@/lib/workplace-type";
-import WorkBoardClient from "@/components/work/WorkBoardClient";
+import { isMonthlyWorkplace } from "@/lib/workplace-type";
+import WorkHome, { PastWork } from "@/components/work/WorkHome";
 
 export const dynamic = "force-dynamic";
 
-export default async function WorkPage() {
+export default async function WorkPage({
+  searchParams,
+}: {
+  searchParams?: { past?: string | string[] };
+}) {
   const userId = await getCurrentUserId();
 
   const workplaces = normalizeWorkplacesForClient(
-    await prisma.workplace.findMany({
-      // 월급제는 근무 기록이 없어 급여 계산기에서 고르지 않는다
-      where: { userId, type: { not: WORKPLACE_TYPE.MONTHLY } },
-      orderBy: { createdAt: "asc" },
-    })
+    await prisma.workplace.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })
   );
 
+  const past = workplaces.find(
+    (w) => w.id === searchParams?.past && !w.isActive && !isMonthlyWorkplace(w)
+  );
+  if (past) {
+    return <PastWork key={past.id} workplace={JSON.parse(JSON.stringify(past))} />;
+  }
+
+  const where = { workplace: { userId } };
+  const [schedules, grants] = await Promise.all([
+    prisma.workSchedule.findMany({ where, orderBy: { startDate: "asc" } }),
+    prisma.leaveGrant.findMany({ where, orderBy: { grantedDate: "asc" } }),
+  ]);
+
   return (
-    <WorkBoardClient
-      initialWorkplaces={JSON.parse(JSON.stringify(workplaces))}
+    <WorkHome
+      workplaces={JSON.parse(JSON.stringify(workplaces))}
+      schedules={JSON.parse(JSON.stringify(schedules))}
+      grants={JSON.parse(JSON.stringify(grants))}
     />
   );
 }

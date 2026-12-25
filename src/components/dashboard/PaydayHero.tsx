@@ -76,7 +76,7 @@ export default function PaydayHero({ payday, netPay, monthly, workHours, workpla
       ) : (
         <>
           <p className="t5 font-bold text-foreground">월급 정보가 없어요</p>
-          <p className="t7 mt-1 text-fg-tertiary">급여 계산기에서 근무지를 추가하면 월급날을 알려드려요.</p>
+          <p className="t7 mt-1 text-fg-tertiary">설정에서 근무지를 추가하면 월급날을 알려드려요.</p>
         </>
       )}
     </div>

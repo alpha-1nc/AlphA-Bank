@@ -68,3 +68,8 @@ export function isHoliday(date: Date): boolean {
   }
   return key in HOLIDAYS_KR;
 }
+
+/** YYYY-MM-DD 의 공휴일 이름. 공휴일이 아니면 null */
+export function getHolidayName(dateKey: string): string | null {
+  return HOLIDAYS_KR[dateKey] ?? null;
+}

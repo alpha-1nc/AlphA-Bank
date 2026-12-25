@@ -76,6 +76,13 @@ export async function getWorkRecordsByDateRange(
 
 const BATCH_MAX = 62;
 
+/** 내 근무지가 아니거나 퇴사한 곳이면 이유를 돌려준다. 퇴사한 근무지의 기록은 보기만 한다 */
+async function writeBlockReason(workplaceId: string, userId: string): Promise<string | null> {
+  const wp = await prisma.workplace.findFirst({ where: { id: workplaceId, userId } });
+  if (!wp) return "근무지를 찾을 수 없습니다.";
+  return wp.isActive ? null : "퇴사한 근무지는 보기만 할 수 있어요.";
+}
+
 export async function createWorkRecordsBatch(
   records: CreateWorkRecordInput[]
 ): Promise<ActionResult<{ count: number }>> {
@@ -95,8 +102,8 @@ export async function createWorkRecordsBatch(
 
   try {
     const userId = await getCurrentUserId();
-    const wp = await prisma.workplace.findFirst({ where: { id: workplaceId, userId } });
-    if (!wp) return { success: false, error: "근무지를 찾을 수 없습니다." };
+    const blocked = await writeBlockReason(workplaceId, userId);
+    if (blocked) return { success: false, error: blocked };
 
     await prisma.workRecord.createMany({
       data: records.map((data) => ({
@@ -131,8 +138,8 @@ export async function createWorkRecord(
 ): Promise<ActionResult<WorkRecord>> {
   try {
     const userId = await getCurrentUserId();
-    const wp = await prisma.workplace.findFirst({ where: { id: data.workplaceId, userId } });
-    if (!wp) return { success: false, error: "근무지를 찾을 수 없습니다." };
+    const blocked = await writeBlockReason(data.workplaceId, userId);
+    if (blocked) return { success: false, error: blocked };
 
     const dateNorm = normalizeKstCalendarDateUtc(new Date(data.date));
 
@@ -175,6 +182,12 @@ export async function updateWorkRecord(
     });
     if (!before) {
       return { success: false, error: "근무 기록을 찾을 수 없습니다." };
+    }
+
+    // 옮기는 경우까지 원래 근무지와 새 근무지를 모두 확인한다
+    for (const wid of [before.workplaceId, data.workplaceId ?? before.workplaceId]) {
+      const blocked = await writeBlockReason(wid, userId);
+      if (blocked) return { success: false, error: blocked };
     }
 
     const {
@@ -251,6 +264,8 @@ export async function deleteWorkRecord(
     if (!row) {
       return { success: false, error: "근무 기록을 찾을 수 없습니다." };
     }
+    const blocked = await writeBlockReason(row.workplaceId, userId);
+    if (blocked) return { success: false, error: blocked };
     await prisma.workRecord.delete({ where: { id } });
     await syncWorkplaceIncomeBudgetLines(row.workplaceId);
     revalidatePath("/work");

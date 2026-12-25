@@ -14,10 +14,14 @@ export default async function SettingsPage() {
   const rows = await prisma.workplace.findMany({
     where: { userId },
     orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
-    include: { _count: { select: { workRecords: true, budgetIncomeLines: true } } },
+    include: {
+      _count: {
+        select: { workRecords: true, budgetIncomeLines: true, schedules: true, leaveGrants: true },
+      },
+    },
   });
   const lockedWorkplaceIds = rows
-    .filter((w) => w._count.workRecords > 0 || w._count.budgetIncomeLines > 0)
+    .filter((w) => Object.values(w._count).some((n) => n > 0))
     .map((w) => w.id);
   const workplaces = normalizeWorkplacesForClient(rows);
 
