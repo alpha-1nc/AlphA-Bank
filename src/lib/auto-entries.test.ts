@@ -24,7 +24,6 @@ import { prisma } from "@/lib/prisma";
 import { addAccount, updateAccount } from "@/app/actions/asset";
 import { addCashFlow, deleteCashFlow, importPreviousMonthItems, toggleCashFlow, updateCashFlow } from "@/app/actions/budget";
 import {
-  addSubscriptionToBudget,
   deleteSubscription,
   toggleSubscriptionActive,
   updateSubscription,
@@ -178,6 +177,7 @@ describe("이번 달만 / 앞으로 계속", () => {
     await fourMonths();
     await toggleCashFlow((await at("2027-04")).id, false);
     await updateCashFlow((await at("2027-05")).id, { amount: 7 });
+    today("2027-03");
     await updateCashFlow((await at("2027-03")).id, { amount: 2000, title: "새 월세", scope: "forward" });
     today("2027-06");
     await open("2027-06");
@@ -202,6 +202,7 @@ describe("이번 달만 / 앞으로 계속", () => {
   it("삭제 이번 달만은 반복을 이어가고, 앞으로 계속은 이후 집행 전 항목을 지우고 멈춘다", async () => {
     await fourMonths();
     await toggleCashFlow((await at("2027-05")).id, false);
+    today("2027-03");
     await deleteCashFlow((await at("2027-03")).id, "forward");
     today("2027-07");
     await open("2027-07");
@@ -210,12 +211,12 @@ describe("이번 달만 / 앞으로 계속", () => {
 
   it("스위치를 끄면 그 달은 남고 이후는 멈추며, 다시 켜면 멈췄던 달은 안 채운다", async () => {
     await fourMonths();
+    today("2027-03");
     await updateCashFlow((await at("2027-03")).id, { repeat: false });
     expect((await lines()).map((l) => l.month)).toEqual(["2027-02", "2027-03"]);
     const item = await at("2027-03");
     expect((await repeatingIds(JK_USER_ID, "2027-03")).size).toBe(0);
 
-    today("2027-03");
     await updateCashFlow(item.id, { repeat: true });
     today("2027-04");
     await open("2027-04");
@@ -316,13 +317,6 @@ describe("구독 자동 입력", () => {
     await updateSubscription(s.id, { billingDay: 5 });
     expect(await lines()).toHaveLength(0);
     await updateSubscription(s.id, { billingDay: 20 });
-    await open("2027-02");
-    expect(await lines()).toHaveLength(1);
-  });
-
-  it("'이 구독만 예산 반영'은 자동 입력과 겹치지 않는다", async () => {
-    const s = await sub();
-    await addSubscriptionToBudget(s.id, "2027-02");
     await open("2027-02");
     expect(await lines()).toHaveLength(1);
   });

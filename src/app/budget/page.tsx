@@ -11,6 +11,7 @@ import { ImportPreviousMonthButton } from "./ImportPreviousMonthButton";
 import { BudgetHeader } from "./BudgetHeader";
 import { addMonthlySalaries, salaryLabel } from "@/lib/monthly-salary";
 import { addAutoEntries, getImportCandidates, repeatingIds } from "@/lib/auto-entries";
+import { getAccountOptions } from "@/lib/account-options";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +32,10 @@ export default async function BudgetPage({
   const salaryWorkplaceIds = await addMonthlySalaries(userId, month, budgetRule);
   await addAutoEntries(userId, month, budgetRule);
   const budget = await getOrCreateMonthlyBudget(month, userId);
-  const [repeating, importCandidates] = await Promise.all([
+  const [repeating, importCandidates, accounts] = await Promise.all([
     repeatingIds(userId, month),
     getImportCandidates(userId, month),
+    getAccountOptions(userId),
   ]);
   const transactions = budget.transactions.map((t) => ({
     ...t,
@@ -59,6 +61,7 @@ export default async function BudgetPage({
         monthlyBudgetId={budget.id}
         transactions={transactions}
         canRepeat={month >= defaultMonth}
+        accounts={accounts}
         toolbarLeft={<ImportPreviousMonthButton currentMonth={month} candidates={importCandidates} />}
       />
     </div>

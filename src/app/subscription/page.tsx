@@ -1,19 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
-import { getBudgetRule } from "@/app/actions/settings";
-import { getCurrentBudgetMonth } from "@/lib/budget-period";
 import SubscriptionBoard from "./SubscriptionBoard";
+import { getAccountOptions } from "@/lib/account-options";
 
 export const dynamic = "force-dynamic";
 
 export default async function SubscriptionPage() {
   const userId = await getCurrentUserId();
-  const [subscriptions, budgetRule] = await Promise.all([
+  const [subscriptions, accounts] = await Promise.all([
     prisma.subscription.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
-    getBudgetRule(),
+    getAccountOptions(userId),
   ]);
-
-  const currentBudgetMonth = getCurrentBudgetMonth(budgetRule);
 
   const totalMonthly = subscriptions
     .filter((s) => s.isActive)
@@ -26,12 +23,13 @@ export default async function SubscriptionPage() {
     billingDay: s.billingDay,
     category: s.category,
     isActive: s.isActive,
+    accountId: s.accountId,
   }));
 
   return (
     <SubscriptionBoard
       subscriptions={subItems}
-      currentBudgetMonth={currentBudgetMonth}
+      accounts={accounts}
       totalMonthly={totalMonthly}
     />
   );

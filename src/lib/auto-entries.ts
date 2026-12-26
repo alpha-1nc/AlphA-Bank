@@ -18,6 +18,7 @@ export interface RepeatFields {
   emoji: string | null;
   title: string;
   amount: number;
+  accountId: string | null;
 }
 
 const pickFields = (v: RepeatFields): RepeatFields => ({
@@ -26,6 +27,7 @@ const pickFields = (v: RepeatFields): RepeatFields => ({
   emoji: v.emoji,
   title: v.title,
   amount: v.amount,
+  accountId: v.accountId,
 });
 
 /** 예산 월 기간 안의 결제일 "YYYY-MM-DD". 없는 날짜는 말일. 등록일 전 결제는 뺀다 */
@@ -102,6 +104,7 @@ export async function addAutoEntries(userId: string, month: string, rule: Budget
         category: EXPENSE_CATEGORY.FIXED,
         title: s.name,
         amount: s.amount,
+        accountId: s.accountId,
         subscriptionId: s.id,
       });
     }
@@ -119,6 +122,16 @@ export async function syncSubscriptionEntries(
   rule: BudgetRule,
   now: Date = new Date()
 ) {
+  // 통장은 금액과 달리 집행했거나 고친 항목도 구독을 따른다
+  if (after && after.accountId !== before.accountId) {
+    await prisma.cashFlow.updateMany({
+      where: {
+        subscriptionId: before.id,
+        monthlyBudget: { userId, month: { gte: getCurrentBudgetMonth(rule, now) } },
+      },
+      data: { accountId: after.accountId },
+    });
+  }
   const items = await prisma.cashFlow.findMany({
     where: {
       subscriptionId: before.id,
@@ -217,13 +230,48 @@ export async function applyForward(tx: Tx, recurringId: string, month: string, c
   });
 }
 
-export interface ImportCandidate {
+/** 반복 항목의 통장을 `month` 와 그 이후에 적용한다. `month` 는 현재 예산 월 이후여야 한다 */
+export async function applyAccountForward(tx: Tx, recurringId: string, month: string, accountId: string | null) {
+  const rule = await tx.recurring.findUniqueOrThrow({
+    where: { id: recurringId },
+    include: { versions: { orderBy: { fromMonth: "desc" } } },
+  });
+  const base = rule.versions.find((v) => v.fromMonth <= month);
+  if (!base) return;
+  const data = { ...pickFields(base), accountId };
+  await tx.recurringVersion.upsert({
+    where: { recurringId_fromMonth: { recurringId, fromMonth: month } },
+    create: { ...data, recurringId, fromMonth: month },
+    update: data,
+  });
+  await tx.recurringVersion.updateMany({ where: { recurringId, fromMonth: { gt: month } }, data: { accountId } });
+  await tx.cashFlow.updateMany({
+    where: {
+      recurringId,
+      monthlyBudget: { month: { gt: month, ...(rule.endMonth ? { lt: rule.endMonth } : {}) } },
+    },
+    data: { accountId },
+  });
+}
+
+/** 구독의 통장을 바꾸고 현재와 이후 예산 월의 연결 항목에 적용한다. 지워진 구독이면 아무것도 안 한다 */
+export async function setSubscriptionAccount(
+  userId: string,
+  subscriptionId: string,
+  accountId: string | null,
+  rule: BudgetRule,
+  now: Date = new Date()
+) {
+  const before = await prisma.subscription.findFirst({ where: { id: subscriptionId, userId } });
+  if (!before || before.accountId === accountId) return;
+  const currentMonth = getCurrentBudgetMonth(rule, now);
+  await addAutoEntries(userId, currentMonth, rule, now); // 지난 달은 바꾸기 전 통장으로 먼저 채운다
+  const after = await prisma.subscription.update({ where: { id: subscriptionId }, data: { accountId } });
+  await syncSubscriptionEntries(userId, before, after, rule, now);
+}
+
+export interface ImportCandidate extends RepeatFields {
   id: string;
-  type: string;
-  category: string | null;
-  emoji: string | null;
-  title: string;
-  amount: number;
 }
 
 /** `month` 로 가져올 수 있는 지난 예산 월의 지출·저축. 반복·구독 항목과 이번 달에 같은 유형·이름이 있는 것은 뺀다 */

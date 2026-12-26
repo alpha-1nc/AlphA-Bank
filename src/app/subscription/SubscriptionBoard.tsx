@@ -27,6 +27,7 @@ import { toggleSubscriptionActive } from "@/app/actions/subscription";
 import { cn } from "@/lib/utils";
 import { runAction } from "@/lib/run-action";
 import { formatWon } from "@/lib/format-money";
+import type { AccountOption } from "@/lib/account-options";
 
 interface Subscription {
   id: string;
@@ -35,11 +36,12 @@ interface Subscription {
   billingDay: number;
   category: string;
   isActive: boolean;
+  accountId: string | null;
 }
 
 interface Props {
   subscriptions: Subscription[];
-  currentBudgetMonth: string;
+  accounts: AccountOption[];
   totalMonthly: number;
 }
 
@@ -75,10 +77,9 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   게임: Gamepad2,
 };
 
-export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, totalMonthly }: Props) {
+export default function SubscriptionBoard({ subscriptions, accounts, totalMonthly }: Props) {
   const [adding, setAdding] = useState(false);
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
-  const [reflectedIds, setReflectedIds] = useState<Set<string>>(new Set());
   const [sort, setSort] = useSortState("alpha-bank:subscription-sort", SORT_OPTIONS);
   const sorted = sortSubscriptions(subscriptions, sort);
 
@@ -105,7 +106,7 @@ export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, t
         subtitleBottom={<Top.SubtitleParagraph size={15}>정기 구독을 관리하고 예산에 반영해요</Top.SubtitleParagraph>}
         right={<Top.RightButton onClick={() => setAdding(true)}>새 구독 추가</Top.RightButton>}
       />
-      <SubscriptionFormSheet open={adding} onClose={() => setAdding(false)} />
+      <SubscriptionFormSheet accounts={accounts} open={adding} onClose={() => setAdding(false)} />
 
       {/* 총 구독료 */}
       <div className="rounded-card bg-card p-5 sm:p-6">
@@ -142,11 +143,9 @@ export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, t
       {editTarget && (
         <SubscriptionFormSheet
           subscription={editTarget}
+          accounts={accounts}
           open
           onClose={() => setEditTarget(null)}
-          currentBudgetMonth={currentBudgetMonth}
-          isReflected={reflectedIds.has(editTarget.id)}
-          onReflected={() => setReflectedIds((prev) => new Set(prev).add(editTarget.id))}
         />
       )}
     </div>

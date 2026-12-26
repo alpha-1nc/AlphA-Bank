@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Reorder, useDragControls } from "motion/react";
 import {
   Pencil,
@@ -52,6 +52,8 @@ interface GroupedAccounts {
 
 interface Props {
   grouped: GroupedAccounts;
+  /** 계좌 목록 위에 놓을 영역 */
+  top?: ReactNode;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -410,7 +412,7 @@ function BoardColumn({
 
 // ─── Main Export ──────────────────────────────────────────────────────────────
 
-export default function AssetBoardClient({ grouped }: Props) {
+export default function AssetBoardClient({ grouped, top }: Props) {
   const allTypes = Array.from(ACCOUNT_TYPES);
   const totalAccounts = allTypes.reduce((sum, t) => sum + (grouped[t]?.length ?? 0), 0);
   const [adding, setAdding] = useState(false);
@@ -476,6 +478,8 @@ export default function AssetBoardClient({ grouped }: Props) {
 
   return (
     <div className="px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
+      {top}
+
       {/* Page Header */}
       <div className="flex items-center justify-end gap-3 md:hidden">
         {editButton}

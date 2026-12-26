@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Prisma, Subscription } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
-import { getOrCreateMonthlyBudget } from "./budget";
-import { EXPENSE_CATEGORY } from "@/lib/cashflow-categories";
+import { ownAccountId } from "@/lib/account-options";
 import { ActionError, guard } from "@/lib/action-guard";
 import { getBudgetRule } from "./settings";
 import { getCurrentBudgetMonth } from "@/lib/budget-period";
@@ -49,6 +48,7 @@ async function changeSubscription(
 
   revalidatePath("/subscription", "page");
   revalidatePath("/budget", "page");
+  revalidatePath("/asset", "page");
   revalidatePath("/", "page");
 }
 
@@ -57,6 +57,8 @@ export interface AddSubscriptionData {
   amount: number;
   billingDay: number;
   category: string;
+  /** 월급날 보내둘 통장 */
+  accountId?: string | null;
 }
 
 export async function addSubscription(data: AddSubscriptionData) {
@@ -74,6 +76,7 @@ export async function addSubscription(data: AddSubscriptionData) {
         amount: data.amount,
         billingDay,
         category: data.category,
+        accountId: await ownAccountId(userId, data.accountId),
       },
     });
     revalidatePath("/subscription", "page");
@@ -86,6 +89,7 @@ export interface UpdateSubscriptionData {
   amount?: number;
   billingDay?: number;
   category?: string;
+  accountId?: string | null;
 }
 
 export async function updateSubscription(id: string, data: UpdateSubscriptionData) {
@@ -109,6 +113,9 @@ export async function updateSubscription(id: string, data: UpdateSubscriptionDat
     if (data.category !== undefined && data.category.trim()) {
       updateData.category = data.category;
     }
+    if (data.accountId !== undefined) {
+      updateData.accountId = await ownAccountId(await getCurrentUserId(), data.accountId);
+    }
 
     await changeSubscription(id, () => updateData);
   });
@@ -123,52 +130,5 @@ export async function deleteSubscription(id: string) {
 export async function toggleSubscriptionActive(id: string) {
   return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
     await changeSubscription(id, (before) => ({ isActive: !before.isActive }));
-  });
-}
-
-/**
- * 구독 하나를 현재월 예산의 고정지출(EXPENSE / FIXED)로 추가합니다. 항목은 구독 ID로 연결합니다.
- */
-export async function addSubscriptionToBudget(
-  subscriptionId: string,
-  month: string
-) {
-  return guard("예산에 반영하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
-    const userId = await getCurrentUserId();
-    const sub = await prisma.subscription.findFirst({
-      where: { id: subscriptionId, userId },
-    });
-    if (!sub) throw new ActionError(NOT_FOUND);
-
-    // 자동 입력을 먼저 해야 같은 결제가 두 번 들어가지 않는다
-    await addAutoEntries(userId, month, await getBudgetRule());
-    const budget = await getOrCreateMonthlyBudget(month, userId);
-
-    const existing = budget.transactions.find(
-      (t) =>
-        t.subscriptionId === sub.id ||
-        (t.type === "EXPENSE" && t.category === EXPENSE_CATEGORY.FIXED && t.title === sub.name)
-    );
-    if (existing) return { alreadyExists: true };
-
-    const entry = { sourceId: sub.id, budgetMonth: month };
-    await prisma.$transaction([
-      prisma.autoEntry.upsert({ where: { sourceId_budgetMonth: entry }, create: entry, update: {} }),
-      prisma.cashFlow.create({
-        data: {
-          type: "EXPENSE",
-          category: EXPENSE_CATEGORY.FIXED,
-          title: sub.name,
-          amount: sub.amount,
-          isCompleted: false,
-          monthlyBudgetId: budget.id,
-          subscriptionId: sub.id,
-        },
-      }),
-    ]);
-
-    revalidatePath("/subscription", "page");
-    revalidatePath("/budget", "page");
-    return { alreadyExists: false };
   });
 }

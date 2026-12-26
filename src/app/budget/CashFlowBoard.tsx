@@ -13,6 +13,7 @@ import CashFlowIcon from "./CashFlowIcon";
 import { runAction } from "@/lib/run-action";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import CashFlowFormSheet, { type CashFlowItem } from "./CashFlowFormSheet";
+import type { AccountOption } from "@/lib/account-options";
 
 type BudgetSort = "amountDesc" | "amountAsc" | "created";
 const SORT_OPTIONS: readonly SortOption<BudgetSort>[] = [
@@ -112,11 +113,12 @@ interface CashFlowBoardProps {
   transactions: CashFlowItem[];
   /** 현재 예산 월 이후면 매달 반복을 켤 수 있다 */
   canRepeat: boolean;
+  accounts: AccountOption[];
   /** 정렬 컨트롤과 같은 줄 왼쪽에 놓을 요소 */
   toolbarLeft?: ReactNode;
 }
 
-export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, toolbarLeft }: CashFlowBoardProps) {
+export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accounts, toolbarLeft }: CashFlowBoardProps) {
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<CashFlowItem | null>(null);
   const [iconItem, setIconItem] = useState<CashFlowItem | null>(null);
@@ -169,6 +171,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, toolba
       <CashFlowFormSheet
         monthlyBudgetId={monthlyBudgetId}
         canRepeat={canRepeat}
+        accounts={accounts}
         open={adding}
         onClose={() => setAdding(false)}
       />
@@ -217,6 +220,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, toolba
           item={editingItem}
           monthlyBudgetId={monthlyBudgetId}
           canRepeat={canRepeat}
+          accounts={accounts}
           open
           onClose={() => setEditingItem(null)}
           onDelete={handleDeleteWithConfirm}

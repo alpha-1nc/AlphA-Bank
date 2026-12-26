@@ -90,7 +90,7 @@ export function getDueNotifications(input: RuleInput): DueNotification[] {
         type: "payday_eve",
         title: "내일 월급날이에요",
         body: `${joinNames(names)}에서 입금될 예정이에요`,
-        url: "/work",
+        url: "/asset",
         tag: "payday_eve",
       });
     }

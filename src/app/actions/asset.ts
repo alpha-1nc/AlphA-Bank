@@ -59,8 +59,20 @@ export async function updateAccount(id: string, data: AddAccountData) {
 export async function deleteAccount(id: string) {
   return guard("삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
     const userId = await getCurrentUserId();
-    const { count } = await prisma.account.deleteMany({ where: { id, userId } });
-    if (count === 0) throw new ActionError("계좌를 찾을 수 없어요. 새로고침해 주세요.");
+    if (!(await prisma.account.count({ where: { id, userId } }))) {
+      throw new ActionError("계좌를 찾을 수 없어요. 새로고침해 주세요.");
+    }
+    // 연결된 항목은 통장 미지정이 된다
+    const unlink = { where: { accountId: id }, data: { accountId: null } };
+    await prisma.$transaction([
+      prisma.cashFlow.updateMany(unlink),
+      prisma.subscription.updateMany(unlink),
+      prisma.recurringVersion.updateMany(unlink),
+      prisma.paydaySetting.updateMany({ where: { salaryAccountId: id }, data: { salaryAccountId: null } }),
+      prisma.paydaySetting.updateMany({ where: { livingAccountId: id }, data: { livingAccountId: null } }),
+      prisma.transferCheck.deleteMany({ where: { accountId: id } }),
+      prisma.account.delete({ where: { id } }),
+    ]);
     revalidatePath("/asset");
     revalidatePath("/");
   });

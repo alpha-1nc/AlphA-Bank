@@ -3,16 +3,17 @@
 import { useState, useTransition } from "react";
 import { AMOUNT_INPUT_FORMAT } from "@/lib/number-input";
 import { Check, ChevronLeft } from "lucide-react";
-import { BottomSheet, Button, IconButton, ListRow, TextButton, TextField, useDialog, useToast } from "@/components/ui";
+import { BottomSheet, IconButton, ListRow, TextButton, TextField, useDialog, useToast } from "@/components/ui";
 import {
   addSubscription,
   updateSubscription,
   deleteSubscription,
-  addSubscriptionToBudget,
 } from "@/app/actions/subscription";
 import { SUBSCRIPTION_CATEGORIES } from "@/lib/subscription-constants";
 import { runAction } from "@/lib/run-action";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
+import { AccountField, AccountList } from "@/components/AccountPicker";
+import type { AccountOption } from "@/lib/account-options";
 
 interface Subscription {
   id: string;
@@ -20,6 +21,7 @@ interface Subscription {
   amount: number;
   billingDay: number;
   category: string;
+  accountId: string | null;
 }
 
 /** 구독 추가 / 수정 공용 시트 */
@@ -27,22 +29,16 @@ export default function SubscriptionFormSheet({
   subscription,
   open,
   onClose,
-  currentBudgetMonth,
-  isReflected = false,
-  onReflected,
+  accounts,
 }: {
   /** 있으면 수정, 없으면 추가 */
   subscription?: Subscription;
   open: boolean;
   onClose: () => void;
-  /** 수정 모드의 "이 구독만 예산 반영"에 쓰임 */
-  currentBudgetMonth?: string;
-  isReflected?: boolean;
-  onReflected?: () => void;
+  accounts: AccountOption[];
 }) {
   const isEdit = !!subscription;
   const [pending, startTransition] = useTransition();
-  const [reflecting, startReflect] = useTransition();
   const [deleting, startDelete] = useTransition();
   const { openToast } = useToast();
   const { openConfirm } = useDialog();
@@ -50,7 +46,8 @@ export default function SubscriptionFormSheet({
   const [amount, setAmount] = useState(subscription ? String(subscription.amount) : "");
   const [billingDay, setBillingDay] = useState(subscription ? String(subscription.billingDay) : "1");
   const [category, setCategory] = useState<string>(subscription?.category ?? SUBSCRIPTION_CATEGORIES[0]);
-  const [step, setStep] = useState<"form" | "category">("form");
+  const [step, setStep] = useState<"form" | "category" | "account">("form");
+  const [accountId, setAccountId] = useState(subscription?.accountId ?? null);
 
   const parsedAmount = parseInt(amount, 10);
   const parsedDay = parseInt(billingDay, 10);
@@ -68,6 +65,7 @@ export default function SubscriptionFormSheet({
     setAmount(subscription ? String(subscription.amount) : "");
     setBillingDay(subscription ? String(subscription.billingDay) : "1");
     setCategory(subscription?.category ?? SUBSCRIPTION_CATEGORIES[0]);
+    setAccountId(subscription?.accountId ?? null);
   }
 
   function handleClose() {
@@ -84,6 +82,7 @@ export default function SubscriptionFormSheet({
         amount: parsedAmount,
         billingDay: parsedDay,
         category,
+        accountId,
       };
       const ok = await runAction(
         openToast,
@@ -93,17 +92,6 @@ export default function SubscriptionFormSheet({
       if (!ok) return;
       if (!subscription) resetToInitial();
       onClose();
-    });
-  }
-
-  function handleReflect() {
-    if (!subscription || !currentBudgetMonth) return;
-    startReflect(async () => {
-      await runAction(openToast, () => addSubscriptionToBudget(subscription.id, currentBudgetMonth), (result) => {
-        if (result.alreadyExists) return `"${subscription.name}"은 이미 이번 달 예산에 반영되어 있습니다.`;
-        onReflected?.();
-        return `"${subscription.name}"을(를) 이번 달 예산에 반영했습니다.`;
-      });
     });
   }
 
@@ -125,10 +113,10 @@ export default function SubscriptionFormSheet({
       onClose={handleClose}
       hasTextField
       header={
-        step === "category" ? (
+        step !== "form" ? (
           <div className="flex items-center gap-1">
             <IconButton aria-label="뒤로가기" icon={ChevronLeft} variant="clear" iconSize={24} onClick={() => setStep("form")} />
-            <BottomSheet.Header>카테고리 선택</BottomSheet.Header>
+            <BottomSheet.Header>{step === "category" ? "카테고리 선택" : "통장 선택"}</BottomSheet.Header>
           </div>
         ) : (
           <BottomSheet.Header>{isEdit ? "구독 수정" : "새 구독 추가"}</BottomSheet.Header>
@@ -137,19 +125,6 @@ export default function SubscriptionFormSheet({
       cta={
         step === "form" ? (
           <div className="flex flex-col gap-3">
-            {isEdit && (
-              <Button
-                size="medium"
-                color="light"
-                variant="fill"
-                display="block"
-                loading={reflecting}
-                disabled={isReflected}
-                onClick={handleReflect}
-              >
-                이 구독만 예산 반영
-              </Button>
-            )}
             <BottomSheet.CTA loading={pending} disabled={!valid} onClick={handleSubmit}>
               저장
             </BottomSheet.CTA>
@@ -187,6 +162,15 @@ export default function SubscriptionFormSheet({
             />
           ))}
         </div>
+      ) : step === "account" ? (
+        <AccountList
+          accounts={accounts}
+          value={accountId}
+          onSelect={(value) => {
+            setAccountId(value);
+            setStep("form");
+          }}
+        />
       ) : (
         <div className="flex flex-col gap-4 pb-1 pt-2">
           <TextField
@@ -229,6 +213,7 @@ export default function SubscriptionFormSheet({
             contents={<span className="t5 font-medium text-fg-tertiary">카테고리</span>}
             right={<span className="t5 font-medium text-foreground">{category}</span>}
           />
+          <AccountField accounts={accounts} value={accountId} onClick={() => setStep("account")} />
         </div>
       )}
     </BottomSheet>

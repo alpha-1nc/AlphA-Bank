@@ -13,7 +13,16 @@ import { nextStoredIcon } from "@/lib/cashflow-icons";
 import { ActionError, guard } from "@/lib/action-guard";
 import { getBudgetRule } from "./settings";
 import { getCurrentBudgetMonth, isValidMonth } from "@/lib/budget-period";
-import { applyForward, getImportCandidates, startRepeat, stopRepeat, type RepeatFields } from "@/lib/auto-entries";
+import {
+  applyAccountForward,
+  applyForward,
+  getImportCandidates,
+  setSubscriptionAccount,
+  startRepeat,
+  stopRepeat,
+  type RepeatFields,
+} from "@/lib/auto-entries";
+import { ownAccountId } from "@/lib/account-options";
 
 export interface AddCashFlowData {
   /** 섹션: INCOME | EXPENSE | SAVING */
@@ -26,6 +35,8 @@ export interface AddCashFlowData {
   monthlyBudgetId: string;
   /** 매달 반복 */
   repeat?: boolean;
+  /** 월급날 보내둘 통장 */
+  accountId?: string | null;
 }
 
 /** 반복 항목을 고치거나 지울 때의 범위 */
@@ -86,6 +97,8 @@ export interface UpdateCashFlowData {
   repeat?: boolean;
   /** 반복 항목의 적용 범위. 기본은 이번 달만 */
   scope?: RepeatScope;
+  /** 월급날 보내둘 통장. null 이면 미지정, 생략하면 그대로 */
+  accountId?: string | null;
 }
 
 const NOT_FOUND = "내역을 찾을 수 없어요. 새로고침해 주세요.";
@@ -93,7 +106,13 @@ const LINKED = "근무 기록에서 만든 항목이라 여기서는 바꿀 수 
 
 function revalidateBudget() {
   revalidatePath("/budget");
+  revalidatePath("/asset");
   revalidatePath("/");
+}
+
+/** 지난 예산 월의 반복 항목은 그 항목만 바꾼다 */
+async function isPastMonth(month: string): Promise<boolean> {
+  return month < getCurrentBudgetMonth(await getBudgetRule());
 }
 
 async function findMine(id: string) {
@@ -172,22 +191,35 @@ export async function updateCashFlow(id: string, data: UpdateCashFlowData) {
       if (row.workplaceId || row.subscriptionId) throw new ActionError("이 항목은 매달 반복할 수 없어요.");
       await assertCanRepeat(next.type, month);
     }
-    const turnOff = data.repeat === false && !!repeatId;
+    const past = await isPastMonth(month);
+    const turnOff = !past && data.repeat === false && !!repeatId;
     const changed = Object.keys(changes).length > 0;
     // 수입으로 바꾸면 그 항목만 반복에서 뺀다
     const detach = !!repeatId && !turnOff && next.type === "INCOME";
-    const forward = !!repeatId && !turnOff && !detach && changed && data.scope === "forward";
+    const forward = !past && !!repeatId && !turnOff && !detach && changed && data.scope === "forward";
+    // 통장은 금액 수정이 아니다. 통장만 바꾸면 묻지 않고 이후에도 적용한다
+    let accountId = row.accountId;
+    if (next.type === "INCOME") accountId = null;
+    else if (data.accountId !== undefined) accountId = await ownAccountId(row.monthlyBudget.userId, data.accountId);
+    const accountChanged = accountId !== row.accountId;
+    const accountForward =
+      !past && !!repeatId && !turnOff && !detach && accountChanged && (forward || !changed);
     const edited = changed && !forward && !!(repeatId || row.subscriptionId);
 
     await prisma.$transaction(async (tx) => {
       await tx.cashFlow.update({
         where: { id },
-        data: { ...changes, ...(edited ? { isEdited: true } : {}), ...(detach ? { recurringId: null } : {}) },
+        data: { ...changes, accountId, ...(edited ? { isEdited: true } : {}), ...(detach ? { recurringId: null } : {}) },
       });
       if (forward) await applyForward(tx, repeatId, month, changes);
+      if (accountForward) await applyAccountForward(tx, repeatId, month, accountId);
       if (turnOff) await stopRepeat(tx, repeatId, month);
-      if (turnOn) await startRepeat(tx, row.monthlyBudget.userId, month, next);
+      if (turnOn) await startRepeat(tx, row.monthlyBudget.userId, month, { ...next, accountId });
     });
+    // 구독 항목의 통장을 바꾸면 구독의 통장도 바뀐다
+    if (row.subscriptionId && accountChanged && next.type !== "INCOME") {
+      await setSubscriptionAccount(row.monthlyBudget.userId, row.subscriptionId, accountId, await getBudgetRule());
+    }
     revalidateBudget();
   });
 }
@@ -216,6 +248,7 @@ export async function addCashFlow(data: AddCashFlowData) {
     if (!normalized) throw new ActionError("구분과 카테고리를 골라 주세요.");
 
     if (data.repeat) await assertCanRepeat(normalized.type, budget.month);
+    const accountId = normalized.type === "INCOME" ? null : await ownAccountId(userId, data.accountId);
     await prisma.$transaction(async (tx) => {
       const item = await tx.cashFlow.create({
         data: {
@@ -225,6 +258,7 @@ export async function addCashFlow(data: AddCashFlowData) {
           title: data.title.trim(),
           amount: data.amount,
           monthlyBudgetId: data.monthlyBudgetId,
+          accountId,
         },
       });
       if (data.repeat) await startRepeat(tx, userId, budget.month, item);
@@ -246,11 +280,20 @@ export async function deleteCashFlow(id: string, scope: RepeatScope = "this") {
     const row = await findMine(id);
     if (row.workplace && !isMonthlyWorkplace(row.workplace)) throw new ActionError(LINKED);
     const month = row.monthlyBudget.month;
-    const repeatId = scope === "forward" ? await activeRepeatId(row, month) : null;
+    const repeatId = scope === "forward" && !(await isPastMonth(month)) ? await activeRepeatId(row, month) : null;
     await prisma.$transaction(async (tx) => {
       if (repeatId) await stopRepeat(tx, repeatId, month);
       await tx.cashFlow.delete({ where: { id } });
     });
     revalidateBudget();
   });
+}
+
+/** 통장 미지정 항목의 통장을 한 번에 정합니다. 적용 범위는 항목을 하나씩 바꿀 때와 같습니다 */
+export async function assignAccounts(list: { id: string; accountId: string }[]) {
+  for (const { id, accountId } of list) {
+    const result = await updateCashFlow(id, { accountId });
+    if (!result.success) return result;
+  }
+  return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => undefined);
 }

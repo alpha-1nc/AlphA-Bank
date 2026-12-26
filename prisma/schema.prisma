@@ -72,6 +72,8 @@ model CashFlow {
   subscriptionId         String?
   /// 자동으로 연결된 항목을 따로 고쳤으면 true. 일괄 변경에서 뺀다
   isEdited               Boolean?
+  /// 월급날 보내둘 통장 Account.id. null 이면 미지정
+  accountId              String?
 
   @@unique([monthlyBudgetId, workplaceId])
 }
@@ -123,6 +125,8 @@ model Subscription {
   updatedAt  DateTime @default(now()) @updatedAt
   /// 마지막으로 구독을 바꾼 예산 월. 이보다 지난 달에는 새로 넣지 않는다
   autoFromMonth String?
+  /// 월급날 보내둘 통장 Account.id
+  accountId     String?
 }
 
 /// 매달 반복. startMonth 는 반복을 켠 항목의 예산 월, endMonth 부터는 만들지 않는다
@@ -146,6 +150,7 @@ model RecurringVersion {
   emoji       String?
   title       String
   amount      Int
+  accountId   String?
 
   @@unique([recurringId, fromMonth])
 }
@@ -297,4 +302,23 @@ model NotificationLog {
   createdAt DateTime @default(now())
 
   @@unique([type, sentOn])
+}
+
+/// 월급날 이체의 급여통장·생활비 통장
+model PaydaySetting {
+  userId          String  @id
+  salaryAccountId String?
+  livingAccountId String?
+}
+
+/// 월급날 이체 완료 체크. amount 는 체크할 때의 보낼 금액
+model TransferCheck {
+  id          String   @id @default(uuid())
+  userId      String
+  budgetMonth String
+  accountId   String
+  amount      Int
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, budgetMonth, accountId])
 }
