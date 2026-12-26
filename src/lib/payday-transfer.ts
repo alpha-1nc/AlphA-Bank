@@ -1,10 +1,10 @@
 /** 월급날 이체: 보여줄 예산 월과 통장별 금액 */
 import { subscriptionBillingDate } from "@/lib/auto-entries";
-import { getBudgetPeriodRange, getCurrentBudgetMonth, type BudgetRule } from "@/lib/budget-period";
+import { getCurrentBudgetMonth, shiftMonth, type BudgetRule } from "@/lib/budget-period";
 import { formatKstDateKey } from "@/lib/kst-date-key";
-import { resolvePayday } from "@/lib/payday";
+import { addMonthlySalaries } from "@/lib/monthly-salary";
+import { salaryPaydayKey } from "@/lib/payday";
 import { prisma } from "@/lib/prisma";
-import { effectivePaydayDay } from "@/lib/work-pay-schedule";
 import { WORKPLACE_TYPE } from "@/lib/workplace-type";
 
 export interface TransferItem {
@@ -88,17 +88,6 @@ export function transferChange(line: Pick<TransferLine, "amount" | "checkedAmoun
   return `${Math.abs(diff).toLocaleString("ko-KR")}원 더 ${diff > 0 ? "보내야 해요" : "보냈어요"}`;
 }
 
-/** 예산 월 `month` 의 급여가 지급되는 날(KST). 기간 안의 월급일을 주말·공휴일 보정 */
-export function salaryPaydayKey(month: string, paydayOfMonth: number, rule: BudgetRule): string {
-  const { start } = getBudgetPeriodRange(month, rule);
-  const y = start.getFullYear();
-  const m = start.getMonth();
-  // 시작한 달의 월급일이 기간 전이면 다음 달 월급일
-  const inStartMonth = new Date(y, m, effectivePaydayDay(y, m + 1, paydayOfMonth)) >= start;
-  const base = inStartMonth ? start : new Date(y, m + 1, 1);
-  return formatKstDateKey(resolvePayday(base.getFullYear(), base.getMonth() + 1, paydayOfMonth));
-}
-
 /** 가장 최근에 지급일이 지난(당일 포함) 월급제 급여의 예산 월. 없으면 현재 예산 월 */
 export async function getPaydayMonth(userId: string, rule: BudgetRule, now: Date = new Date()): Promise<string> {
   const lines = await prisma.cashFlow.findMany({
@@ -111,6 +100,36 @@ export async function getPaydayMonth(userId: string, rule: BudgetRule, now: Date
     .map((l) => l.monthlyBudget.month)
     .sort();
   return paid[paid.length - 1] ?? getCurrentBudgetMonth(rule, now);
+}
+
+async function hasSalary(userId: string, month: string): Promise<boolean> {
+  return !!(await prisma.cashFlow.count({
+    where: { type: "INCOME", monthlyBudget: { userId, month }, workplace: { type: WORKPLACE_TYPE.MONTHLY } },
+  }));
+}
+
+/**
+ * 월급날 이체에서 고를 수 있는 두 달과 보여줄 달. `requested` 가 두 달 밖이면 기본 달.
+ * 기본은 지급일이 지난 달이고, 거기 월급이 없고 다음 달에 있으면 다음 달.
+ */
+export async function getTransferMonths(
+  userId: string,
+  rule: BudgetRule,
+  requested?: string,
+  now: Date = new Date()
+): Promise<{ months: [string, string]; month: string }> {
+  await addMonthlySalaries(userId, getCurrentBudgetMonth(rule, now), rule, now);
+  const paid = await getPaydayMonth(userId, rule, now);
+  const next = shiftMonth(paid, 1);
+  let month = requested === paid || requested === next ? requested : undefined;
+  if (!month) {
+    month = paid;
+    if (!(await hasSalary(userId, paid))) {
+      await addMonthlySalaries(userId, next, rule, now);
+      if (await hasSalary(userId, next)) month = next;
+    }
+  }
+  return { months: [paid, next], month };
 }
 
 /** 예산 월의 지출·저축 항목과 월급. 월급 항목이 없으면 salary 는 null */

@@ -478,56 +478,54 @@ export default function AssetBoardClient({ grouped, top }: Props) {
 
   return (
     <div className="px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
-      {top}
-
-      {/* Page Header */}
-      <div className="flex items-center justify-end gap-3 md:hidden">
-        {editButton}
-        <Button size="medium" color="primary" variant="fill" disabled={editing} onClick={() => setAdding(true)}>
-          새 계좌 추가
-        </Button>
-      </div>
+      {/* Page Header — md 미만은 모바일 상단 바가 제목 */}
       <Top
         className="hidden px-0 md:block"
         upperGap={0}
         lowerGap={0}
-        title={
-          <div className="flex min-w-0 items-center gap-2">
-            <Top.TitleParagraph size={22}>계좌 목록</Top.TitleParagraph>
-            <Badge color="grey" variant="weak" size="small">
-              {totalAccounts}개 계좌
-            </Badge>
-          </div>
-        }
-        subtitleBottom={<Top.SubtitleParagraph size={15}>계좌 정보를 관리해요</Top.SubtitleParagraph>}
-        right={
-          <div className="flex items-center gap-3">
-            {editButton}
-            <Top.RightButton disabled={editing} onClick={() => setAdding(true)}>
-              새 계좌 추가
-            </Top.RightButton>
-          </div>
-        }
+        title={<Top.TitleParagraph size={22}>계좌 관리</Top.TitleParagraph>}
+        subtitleBottom={<Top.SubtitleParagraph size={15}>월급날 보낼 돈과 계좌를 관리해요</Top.SubtitleParagraph>}
       />
-      <AccountFormSheet open={adding} onClose={() => setAdding(false)} />
 
-      {editing && (
-        <p className="t7 text-fg-tertiary">
-          같은 종류 안에서만 순서를 바꿀 수 있어요. 종류를 바꾸려면 계좌 수정에서 변경해 주세요.
-        </p>
-      )}
+      <div className="flex flex-col gap-12">
+        {top}
 
-      {/* Board View */}
-      <div className="flex flex-col gap-7">
-        {allTypes.map((type) => (
-          <BoardColumn
-            key={type}
-            type={type}
-            accounts={view[type] ?? []}
-            editing={editing}
-            onReorder={handleReorder}
-          />
-        ))}
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="t4 font-bold text-foreground">계좌 목록</h2>
+              <Badge color="grey" variant="weak" size="small" className="hidden sm:inline-flex">
+                {totalAccounts}개 계좌
+              </Badge>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              {editButton}
+              <Button size="medium" color="primary" variant="fill" disabled={editing} onClick={() => setAdding(true)}>
+                새 계좌 추가
+              </Button>
+            </div>
+          </div>
+          <AccountFormSheet open={adding} onClose={() => setAdding(false)} />
+
+          {editing && (
+            <p className="t7 text-fg-tertiary">
+              같은 종류 안에서만 순서를 바꿀 수 있어요. 종류를 바꾸려면 계좌 수정에서 변경해 주세요.
+            </p>
+          )}
+
+          {/* Board View */}
+          <div className="flex flex-col gap-7">
+            {allTypes.map((type) => (
+              <BoardColumn
+                key={type}
+                type={type}
+                accounts={view[type] ?? []}
+                editing={editing}
+                onReorder={handleReorder}
+              />
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

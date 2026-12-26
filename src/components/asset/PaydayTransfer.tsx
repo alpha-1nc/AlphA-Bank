@@ -2,10 +2,10 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AccountList, AccountLogo } from "@/components/AccountPicker";
 import CashFlowIcon from "@/app/budget/CashFlowIcon";
-import { BottomSheet, Checkbox, IconButton, ListRow, SegmentedControl, TextButton, useToast } from "@/components/ui";
+import { BottomSheet, Checkbox, IconButton, ListRow, TextButton, useToast } from "@/components/ui";
 import { assignAccounts } from "@/app/actions/budget";
 import { savePaydayAccounts, setTransferDone } from "@/app/actions/payday";
 import type { AccountOption } from "@/lib/account-options";
@@ -15,10 +15,10 @@ import { runAction } from "@/lib/run-action";
 
 interface Props {
   month: string;
-  /** "1월 예산 · 12.25 ~ 1.24" */
-  title: string;
-  monthTabs: [string, string];
-  preview: boolean;
+  /** 고를 수 있는 두 예산 월 */
+  months: [string, string];
+  monthName: string;
+  period: string;
   accounts: AccountOption[];
   salaryAccountId: string | null;
   livingAccountId: string | null;
@@ -81,7 +81,19 @@ export default function PaydayTransfer(props: Props) {
     });
   }
 
+  function goTo(target: string) {
+    startTransition(() => router.replace(`/asset?month=${target}`, { scroll: false }));
+  }
+
+  const showStays = !!plan && plan.stays.amount > 0;
+  const hasUnassigned = !!plan && plan.unassigned.items.length > 0;
+  const livingIsLast = !showStays && !hasUnassigned;
+
   function transferRow(line: TransferLine, label: string | null) {
+    const count = line.items.length;
+    const summary = label
+      ? `나머지 전부${count > 0 ? ` · ${count}개 항목 포함` : ""}`
+      : `${count}개 항목`;
     const account = find(line.accountId);
     const change = transferChange(line);
     const done = line.checkedAmount === line.amount;
@@ -91,7 +103,8 @@ export default function PaydayTransfer(props: Props) {
         key={line.accountId}
         account={account}
         top={label ? `${label} · ${name}` : name}
-        bottom={change ? <span className="text-negative">{change}</span> : done ? "이체 완료" : `${line.items.length}개 항목`}
+        bottom={change ? <span className="text-negative">{change}</span> : done ? "이체 완료" : summary}
+        last={!!label && livingIsLast}
         value={formatWon(line.amount)}
         onClick={() => setDetail({ title: name, items: line.items })}
         check={
@@ -110,7 +123,7 @@ export default function PaydayTransfer(props: Props) {
 
   function notice(text: string) {
     return (
-      <div className="rounded-card bg-card px-4 py-6 text-center">
+      <div className="px-4 py-6 text-center">
         <p className="t7 text-fg-tertiary">{text}</p>
       </div>
     );
@@ -118,11 +131,8 @@ export default function PaydayTransfer(props: Props) {
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-end justify-between gap-3 px-1">
-        <div className="min-w-0">
-          <h2 className="t4 font-bold text-foreground">월급날 이체</h2>
-          <p className="t7 numeric mt-1 text-fg-tertiary">{props.title}</p>
-        </div>
+      <div className="flex items-center justify-between gap-3 px-1">
+        <h2 className="t4 font-bold text-foreground">월급날 이체</h2>
         {configured && (
           <TextButton size="small" variant="clear" className="shrink-0 text-primary" onClick={() => setSettingOpen(true)}>
             통장 설정
@@ -130,33 +140,49 @@ export default function PaydayTransfer(props: Props) {
         )}
       </div>
 
-      <SegmentedControl
-        size="large"
-        alignment="fixed"
-        value={props.preview ? "next" : "paid"}
-        onChange={(v) => router.replace(v === "next" ? "/asset?payday=next" : "/asset", { scroll: false })}
-        aria-label="예산 월"
-      >
-        <SegmentedControl.Item value="paid">{props.monthTabs[0]}</SegmentedControl.Item>
-        <SegmentedControl.Item value="next">{props.monthTabs[1]}</SegmentedControl.Item>
-      </SegmentedControl>
-
-      {!configured ? (
-        <div className="flex flex-col items-center gap-3 rounded-card bg-card px-4 py-6 text-center">
-          <p className="t7 text-fg-tertiary">급여통장과 생활비 통장을 고르면 보낼 금액을 알려드려요.</p>
-          <TextButton size="medium" variant="clear" className="text-primary" onClick={() => setSettingOpen(true)}>
-            통장 고르기
-          </TextButton>
+      <div className="overflow-hidden rounded-card bg-card">
+        <div className="flex flex-col items-center px-4 pb-1 pt-3">
+          <div className="flex items-center gap-2">
+            <IconButton
+              aria-label="이전 달"
+              icon={ChevronLeft}
+              variant="clear"
+              iconSize={20}
+              disabled={pending || month === props.months[0]}
+              onClick={() => goTo(props.months[0])}
+            />
+            <p className="t6 numeric min-w-[72px] text-center font-bold text-foreground" aria-live="polite">
+              {props.monthName}
+            </p>
+            <IconButton
+              aria-label="다음 달"
+              icon={ChevronRight}
+              variant="clear"
+              iconSize={20}
+              disabled={pending || month === props.months[1]}
+              onClick={() => goTo(props.months[1])}
+            />
+          </div>
+          <p className="t7 numeric text-fg-tertiary">{props.period}</p>
         </div>
-      ) : !props.hasSalary || !plan ? (
-        notice("이 예산에 월급 항목이 없어 보낼 금액을 계산하지 않았어요.")
-      ) : (
-        <div className="overflow-hidden rounded-card bg-card">
-          <Line top="월급" value={formatWon(plan.salary)} />
-          {plan.others.map((l) => transferRow(l, null))}
-          {plan.living &&
-            (plan.remainder < 0 ? (
+
+        {!configured ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
+            <p className="t7 text-fg-tertiary">급여통장과 생활비 통장을 고르면 보낼 금액을 알려드려요.</p>
+            <TextButton size="medium" variant="clear" className="text-primary" onClick={() => setSettingOpen(true)}>
+              통장 고르기
+            </TextButton>
+          </div>
+        ) : !props.hasSalary || !plan ? (
+          notice("이 예산에 월급 항목이 없어 보낼 금액을 계산하지 않았어요.")
+        ) : (
+          <div>
+            <Line top="월급" value={formatWon(plan.salary)} />
+            {plan.others.map((l) => transferRow(l, null))}
+            {plan.living &&
+              (plan.remainder < 0 ? (
                 <Line
+                  last={livingIsLast}
                   account={find(plan.living.accountId)}
                   top={`생활비 · ${find(plan.living.accountId)?.name ?? "계좌"}`}
                   bottom={
@@ -171,40 +197,43 @@ export default function PaydayTransfer(props: Props) {
                     setDetail({ title: find(plan.living!.accountId)?.name ?? "생활비 통장", items: plan.living!.items })
                   }
                 />
-            ) : (
-              transferRow(plan.living, "생활비")
-            ))}
-          <Line
-            account={find(salaryAccountId)}
-            top="급여통장에 남길 돈"
-            bottom={find(salaryAccountId)?.name}
-            value={formatWon(plan.stays.amount)}
-            onClick={() => setDetail({ title: "급여통장에 남길 돈", items: plan.stays.items })}
-            last={!!plan.living && plan.unassigned.items.length === 0}
-          />
-          {!plan.living && (
-            <Line
-              top="남는 금액"
-              bottom={
-                plan.remainder < 0 ? (
-                  <span className="text-negative">월급보다 {formatWon(-plan.remainder)} 많아요</span>
-                ) : undefined
-              }
-              value={plan.remainder < 0 ? "" : formatWon(plan.remainder)}
-              last={plan.unassigned.items.length === 0}
-            />
-          )}
-          {plan.unassigned.items.length > 0 && (
-            <Line
-              top={`통장 미지정 ${plan.unassigned.items.length}개`}
-              bottom="눌러서 통장 정하기"
-              value={formatWon(plan.unassigned.amount)}
-              onClick={() => setAssigning(true)}
-              last
-            />
-          )}
-        </div>
-      )}
+              ) : (
+                transferRow(plan.living, "생활비")
+              ))}
+            {showStays && (
+              <Line
+                account={find(salaryAccountId)}
+                top="급여통장에 남길 돈"
+                bottom={find(salaryAccountId)?.name}
+                value={formatWon(plan.stays.amount)}
+                onClick={() => setDetail({ title: "급여통장에 남길 돈", items: plan.stays.items })}
+                last={!!plan.living && !hasUnassigned}
+              />
+            )}
+            {!plan.living && (
+              <Line
+                top="남는 금액"
+                bottom={
+                  plan.remainder < 0 ? (
+                    <span className="text-negative">월급보다 {formatWon(-plan.remainder)} 많아요</span>
+                  ) : undefined
+                }
+                value={plan.remainder < 0 ? "" : formatWon(plan.remainder)}
+                last={plan.unassigned.items.length === 0}
+              />
+            )}
+            {plan.unassigned.items.length > 0 && (
+              <Line
+                top={`통장 미지정 ${plan.unassigned.items.length}개`}
+                bottom="눌러서 통장 정하기"
+                value={formatWon(plan.unassigned.amount)}
+                onClick={() => setAssigning(true)}
+                last
+              />
+            )}
+          </div>
+        )}
+      </div>
 
       {settingOpen && (
         <SettingSheet

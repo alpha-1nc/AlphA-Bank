@@ -1,8 +1,9 @@
-import { getBudgetPeriodRange, getCurrentBudgetMonth, type BudgetRule } from "@/lib/budget-period";
+import { getBudgetPeriodRange, getCurrentBudgetMonth, shiftMonth, type BudgetRule } from "@/lib/budget-period";
 import { formatKstDateKey } from "@/lib/kst-date-key";
-import { getNextPayday, resolvePayday } from "@/lib/payday";
+import { getNextPayday, resolvePayday, salaryPaydayKey } from "@/lib/payday";
 import { getLastPaydayKey, isPaydayTracked } from "@/lib/retirement";
 import { addDaysToKey, getKstNow, localDateToKey } from "@/lib/kst-now";
+import { isMonthlyWorkplace } from "@/lib/workplace-type";
 
 export type NotificationType = "budget_start" | "uncompleted" | "payday_eve" | "mid_cycle";
 
@@ -82,15 +83,24 @@ export function getDueNotifications(input: RuleInput): DueNotification[] {
 
   // 월급 전날 (보정된 실제 지급일 - 1일)
   if (settings.notifyPaydayEve && active.length > 0) {
-    const names = active
-      .filter((w) => addDaysToKey(formatKstDateKey(getNextPayday(w.paydayOfMonth, now).date), -1) === today.key)
-      .map((w) => w.name);
+    const paying = active.filter(
+      (w) => addDaysToKey(formatKstDateKey(getNextPayday(w.paydayOfMonth, now).date), -1) === today.key,
+    );
+    const names = paying.map((w) => w.name);
     if (names.length > 0) {
+      // 월급제가 있으면 곧 받을 월급의 예산 월 이체 화면으로, 시급만이면 근무 화면으로
+      const monthly = paying.find(isMonthlyWorkplace);
+      const tomorrow = addDaysToKey(today.key, 1);
+      const salaryMonth =
+        monthly &&
+        [-1, 0, 1, 2]
+          .map((d) => shiftMonth(month, d))
+          .find((m) => salaryPaydayKey(m, monthly.paydayOfMonth, budgetRule) === tomorrow);
       due.push({
         type: "payday_eve",
         title: "내일 월급날이에요",
         body: `${joinNames(names)}에서 입금될 예정이에요`,
-        url: "/asset",
+        url: monthly ? (salaryMonth ? `/asset?month=${salaryMonth}` : "/asset") : "/work",
         tag: "payday_eve",
       });
     }

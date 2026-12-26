@@ -29,11 +29,13 @@ import { addAutoEntries } from "@/lib/auto-entries";
 import {
   buildTransferPlan,
   getPaydayMonth,
+  getTransferMonths,
   getTransferPlan,
-  salaryPaydayKey,
   transferChange,
   type TransferItem,
 } from "@/lib/payday-transfer";
+import { getDueNotifications } from "@/lib/notification-rules";
+import { salaryPaydayKey } from "@/lib/payday";
 import { JK_USER_ID } from "@/lib/user-profiles";
 
 const rule = { defaultStartDay: 1, history: [] };
@@ -304,5 +306,60 @@ describe("보여줄 예산 월", () => {
     expect(salaryPaydayKey("2027-02", 10, start25)).toBe("2027-02-10");
     expect(salaryPaydayKey("2027-02", 25, start25)).toBe("2027-01-25");
     expect(salaryPaydayKey("2027-02", 10, rule)).toBe("2027-02-10");
+  });
+});
+
+describe("처음 보여줄 달", () => {
+  const months = (requested?: string) => getTransferMonths(JK_USER_ID, rule, requested);
+
+  it("기본 달에 월급이 없고 다음 달에 있으면 다음 달", async () => {
+    today("2027-02", 5);
+    await prisma.workplace.create({
+      data: {
+        userId: JK_USER_ID,
+        name: "회사",
+        type: "MONTHLY",
+        paydayOfMonth: 10,
+        monthlyNetPay: 1000,
+        salaryStartMonth: "2027-03",
+      },
+    });
+    expect(await months()).toEqual({ months: ["2027-02", "2027-03"], month: "2027-03" });
+    expect((await months("2027-02")).month).toBe("2027-02");
+    expect((await months("2027-09")).month).toBe("2027-03");
+  });
+
+  it("기본 달에 월급이 있거나 둘 다 없으면 기본 달", async () => {
+    expect((await months()).month).toBe("2027-02");
+    await salary("2027-02");
+    await salary("2027-03");
+    expect((await months()).month).toBe("2027-02");
+  });
+});
+
+describe("월급날 전날 알림의 이동 화면", () => {
+  const settings = { notifyBudgetStart: false, notifyUncompleted: false, notifyPaydayEve: true, notifyMidCycle: false };
+  const url = (iso: string, types: string[], budgetRule = rule, paydayOfMonth = 10) =>
+    getDueNotifications({
+      now: new Date(iso),
+      settings,
+      budgetRule,
+      currentItems: [],
+      workplaces: types.map((type) => ({ name: type, type, isActive: true, paydayOfMonth })),
+    })[0]?.url;
+
+  it("월급제는 곧 받을 월급의 예산 월, 시급만이면 근무 화면", () => {
+    // 2027-03-10(수) 지급 전날
+    expect(url("2027-03-09T01:00:00Z", ["MONTHLY"])).toBe("/asset?month=2027-03");
+    expect(url("2027-03-09T01:00:00Z", ["PARTTIME", "MONTHLY"])).toBe("/asset?month=2027-03");
+    expect(url("2027-03-09T01:00:00Z", ["PARTTIME"])).toBe("/work");
+    expect(url("2027-03-09T01:00:00Z", ["FULLTIME"])).toBe("/work");
+  });
+
+  it("기준일이 25일이면 주말로 앞당겨진 월급도 그 기간의 예산 월", () => {
+    // 4/25(일) → 4/23(금) 지급. 5월 예산(4.25~5.24)의 월급
+    expect(url("2027-04-22T01:00:00Z", ["MONTHLY"], { defaultStartDay: 25, history: [] }, 25)).toBe(
+      "/asset?month=2027-05"
+    );
   });
 });

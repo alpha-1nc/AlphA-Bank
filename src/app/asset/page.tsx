@@ -5,16 +5,16 @@ import PaydayTransfer from "@/components/asset/PaydayTransfer";
 import { getBudgetRule } from "@/app/actions/settings";
 import { getAccountOptions } from "@/lib/account-options";
 import { addAutoEntries } from "@/lib/auto-entries";
-import { budgetMonthName, budgetPeriodText, getCurrentBudgetMonth, shiftMonth } from "@/lib/budget-period";
+import { budgetMonthName, budgetPeriodText } from "@/lib/budget-period";
 import { addMonthlySalaries } from "@/lib/monthly-salary";
-import { getPaydayMonth, getTransferPlan, getTransferSource } from "@/lib/payday-transfer";
+import { getTransferMonths, getTransferPlan, getTransferSource } from "@/lib/payday-transfer";
 
 export const dynamic = "force-dynamic";
 
 export default async function AssetStatusPage({
   searchParams,
 }: {
-  searchParams?: { payday?: string | string[] };
+  searchParams?: { month?: string | string[] };
 }) {
   const userId = await getCurrentUserId();
   let accounts: Awaited<ReturnType<typeof prisma.account.findMany>> = [];
@@ -34,12 +34,10 @@ export default async function AssetStatusPage({
     grouped[acc.type].push(acc);
   }
 
-  // 월급날 이체: 지급일이 지난 월급의 예산 월, 또는 그 다음 달 미리보기
+  // 월급날 이체: 지급일이 지난 달과 그 다음 달 중 하나
   const rule = await getBudgetRule();
-  await addMonthlySalaries(userId, getCurrentBudgetMonth(rule), rule);
-  const paydayMonth = await getPaydayMonth(userId, rule);
-  const preview = searchParams?.payday === "next";
-  const month = preview ? shiftMonth(paydayMonth, 1) : paydayMonth;
+  const requested = typeof searchParams?.month === "string" ? searchParams.month : undefined;
+  const { months, month } = await getTransferMonths(userId, rule, requested);
   await addMonthlySalaries(userId, month, rule);
   await addAutoEntries(userId, month, rule);
 
@@ -56,9 +54,9 @@ export default async function AssetStatusPage({
       top={
         <PaydayTransfer
           month={month}
-          title={`${budgetMonthName(month)} · ${budgetPeriodText(month, rule)}`}
-          monthTabs={[budgetMonthName(paydayMonth), `${budgetMonthName(shiftMonth(paydayMonth, 1))} 미리보기`]}
-          preview={preview}
+          months={months}
+          monthName={budgetMonthName(month)}
+          period={budgetPeriodText(month, rule)}
           accounts={options}
           salaryAccountId={setting?.salaryAccountId ?? null}
           livingAccountId={setting?.livingAccountId ?? null}

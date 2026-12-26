@@ -1,3 +1,4 @@
+import { getBudgetPeriodRange, type BudgetRule } from "@/lib/budget-period";
 import { isHoliday } from "@/lib/holidays-kr";
 import { formatKstDateKey, getKstCalendarYearMonth } from "@/lib/kst-date-key";
 import { addMonths, effectivePaydayDay } from "@/lib/work-pay-schedule";
@@ -31,6 +32,17 @@ export function resolvePayday(year: number, month: number, paydayOfMonth: number
     month = prev.getUTCMonth() + 1;
     day = prev.getUTCDate();
   }
+}
+
+/** 예산 월 `month` 의 급여가 지급되는 날(KST). 기간 안의 월급일을 주말·공휴일 보정 */
+export function salaryPaydayKey(month: string, paydayOfMonth: number, rule: BudgetRule): string {
+  const { start } = getBudgetPeriodRange(month, rule);
+  const y = start.getFullYear();
+  const m = start.getMonth();
+  // 시작한 달의 월급일이 기간 전이면 다음 달 월급일
+  const inStartMonth = new Date(y, m, effectivePaydayDay(y, m + 1, paydayOfMonth)) >= start;
+  const base = inStartMonth ? start : new Date(y, m + 1, 1);
+  return formatKstDateKey(resolvePayday(base.getFullYear(), base.getMonth() + 1, paydayOfMonth));
 }
 
 function dayNumber(key: string): number {
