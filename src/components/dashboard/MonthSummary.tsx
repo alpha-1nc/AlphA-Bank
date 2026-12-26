@@ -53,7 +53,7 @@ export default function MonthSummary({
         <BudgetMonthLabel month={month} budgetRule={budgetRule} />
       </p>
 
-      <p className="t7 mt-4 text-fg-tertiary">쓸 수 있는 생활비</p>
+      <p className="t7 mt-4 text-fg-tertiary">쓸 수 있는 개인 생활비</p>
       <p className="numeric t2 font-bold text-foreground">
         {formatWon(livingBalance)}
       </p>
@@ -63,7 +63,7 @@ export default function MonthSummary({
         <div className="h-full bg-positive" style={{ width: `${savingPct}%` }} />
       </div>
       <p className="st12 numeric mt-2 text-right text-fg-tertiary">
-        남은 생활비 {remainingPct === null ? "-" : `${remainingPct.toFixed(1)}%`}
+        수입의 {remainingPct === null ? "-" : `${remainingPct.toFixed(1)}%`}
       </p>
 
       <div className="mt-3 divide-y divide-divider">

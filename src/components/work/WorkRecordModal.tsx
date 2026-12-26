@@ -1,5 +1,6 @@
 "use client";
 
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Check, ChevronLeft } from "lucide-react";
 import { BottomSheet, IconButton, ListRow, TextButton, TextField, useDialog, useToast } from "@/components/ui";
@@ -263,8 +264,7 @@ export default function WorkRecordModal({
     if (!editId) return;
     const ok = await openConfirm({
       title: "이 근무 기록을 삭제할까요?",
-      confirmButton: "삭제",
-      cancelButton: "취소",
+      ...DELETE_CONFIRM_BUTTONS,
     });
     if (!ok) return;
     startTransition(async () => {

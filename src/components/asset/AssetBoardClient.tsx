@@ -31,6 +31,9 @@ import {
 import { addAccount, updateAccount, deleteAccount, reorderAccounts } from "@/app/actions/asset";
 import { ACCOUNT_TYPES, type AccountType } from "@/lib/asset-constants";
 import { getBanksByType, getBankLogoPath } from "@/lib/bank-constants";
+import BankLogo from "@/components/BankLogo";
+import { runAction } from "@/lib/run-action";
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -86,6 +89,7 @@ function AccountFormSheet({
   const [accountNumber, setAccountNumber] = useState(account?.accountNumber ?? "");
   const [description, setDescription] = useState(account?.description ?? "");
 
+  const { openToast } = useToast();
   const bankOptions = getBanksByType(type);
   const [step, setStep] = useState<"form" | "bank">("form");
 
@@ -113,12 +117,13 @@ function AccountFormSheet({
 
     startTransition(async () => {
       const data = { name, type, bankName, accountNumber, description };
-      if (account) {
-        await updateAccount(account.id, data);
-      } else {
-        await addAccount(data);
-        resetToInitial();
-      }
+      const ok = await runAction(
+        openToast,
+        () => (account ? updateAccount(account.id, data) : addAccount(data)),
+        "저장했어요",
+      );
+      if (!ok) return;
+      if (!account) resetToInitial();
       onClose();
     });
   }
@@ -154,7 +159,7 @@ function AccountFormSheet({
               withTouchEffect
               border="none"
               verticalPadding="medium"
-              left={<ListRow.AssetIcon src={`/bank_logos/${b.logoFile}`} shape="squircle" size="small" />}
+              left={<BankLogo src={`/bank_logos/${b.logoFile}`} size="small" />}
               contents={<ListRow.Texts type="1RowTypeA" top={b.displayName} />}
               onClick={() => {
                 setBankName(b.value);
@@ -217,7 +222,7 @@ function accountLeft(account: Account) {
   const Icon = getTypeIcon(account.type);
   const logoPath = getBankLogoPath(account.bankName);
   return logoPath ? (
-    <ListRow.AssetIcon src={logoPath} shape="squircle" size="medium" />
+    <BankLogo src={logoPath} size="medium" />
   ) : (
     <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-divider">
       <Icon className="h-5 w-5 text-fg-tertiary" aria-hidden />
@@ -303,10 +308,10 @@ function AccountRow({ account, last }: { account: Account; last: boolean }) {
   }
 
   async function handleDelete() {
-    const ok = await openConfirm({ title: "이 계좌를 삭제하시겠습니까?", confirmButton: "삭제", cancelButton: "취소" });
+    const ok = await openConfirm({ title: "이 계좌를 삭제할까요?", ...DELETE_CONFIRM_BUTTONS });
     if (!ok) return;
     startTransition(async () => {
-      await deleteAccount(account.id);
+      await runAction(openToast, () => deleteAccount(account.id), "삭제했어요");
     });
   }
 
@@ -490,7 +495,7 @@ export default function AssetBoardClient({ grouped }: Props) {
             </Badge>
           </div>
         }
-        subtitleBottom={<Top.SubtitleParagraph size={15}>계좌 정보 관리</Top.SubtitleParagraph>}
+        subtitleBottom={<Top.SubtitleParagraph size={15}>계좌 정보를 관리해요</Top.SubtitleParagraph>}
         right={
           <div className="flex items-center gap-3">
             {editButton}

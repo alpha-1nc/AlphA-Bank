@@ -1,5 +1,6 @@
 "use client";
 
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -150,8 +151,7 @@ export default function ScheduleSheet({
     if (!editId) return;
     const ok = await openConfirm({
       title: "이 일정을 삭제할까요?",
-      confirmButton: "삭제",
-      cancelButton: "취소",
+      ...DELETE_CONFIRM_BUTTONS,
     });
     if (!ok) return;
     startTransition(async () => {

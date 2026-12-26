@@ -20,6 +20,7 @@ import BucketFormSheet from "./BucketFormSheet";
 import { SPRING, useAllowMotion, useMotionTransition } from "@/components/ui/tds-motion";
 import { cn } from "@/lib/utils";
 import { formatWon } from "@/lib/format-money";
+import { runAction } from "@/lib/run-action";
 
 export interface BucketItem {
   id: string;
@@ -71,7 +72,7 @@ export default function BucketBoard({ items }: { items: BucketItem[] }) {
             </Badge>
           </div>
         }
-        subtitleBottom={<Top.SubtitleParagraph size={15}>시각적 목표 달성 관리</Top.SubtitleParagraph>}
+        subtitleBottom={<Top.SubtitleParagraph size={15}>목표를 모으고 달성을 관리해요</Top.SubtitleParagraph>}
         right={<Top.RightButton onClick={() => setAdding(true)}>새 목표 추가</Top.RightButton>}
       />
       <BucketFormSheet open={adding} onClose={() => setAdding(false)} />
@@ -149,6 +150,8 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
   const { openToast } = useToast();
   const [pending, startTransition] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
+  /** 열 때마다 증가 — 수정 시트가 새로 마운트되어 최신 누적액을 쓴다 */
+  const [editSeq, setEditSeq] = useState(0);
   // 입력 중 "-" 만 있는 상태를 표현하려고 문자열로 들고 있는다
   const [payText, setPayText] = useState("0");
   const [completeOpen, setCompleteOpen] = useState(false);
@@ -182,13 +185,18 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
     setPayAmount(parseInt(raw, 10));
   }
 
+  function openEdit() {
+    setEditSeq((n) => n + 1);
+    setEditOpen(true);
+  }
+
   const infoLine = bucket.isCompleted ? `완료${completedDateLabel ? ` ${completedDateLabel}` : ""}` : "";
 
   function handleCompleteToggle() {
     if (pending) return;
     if (bucket.isCompleted) {
       startTransition(async () => {
-        await uncompleteBucket(bucket.id);
+        await runAction(openToast, () => uncompleteBucket(bucket.id), "저장했어요");
       });
       return;
     }
@@ -200,17 +208,19 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
     if (pending || payAmount === 0) return;
     const amount = payAmount;
     startTransition(async () => {
-      await addBucketFund(bucket.id, amount);
-      setPayText("0");
-      openToast(`${formatWon(Math.abs(amount))}을 ${amount < 0 ? "출금" : "납입"}했어요`, { type: "bottom" });
+      const ok = await runAction(
+        openToast,
+        () => addBucketFund(bucket.id, amount),
+        `${formatWon(Math.abs(amount))}을 ${amount < 0 ? "출금" : "납입"}했어요`,
+      );
+      if (ok) setPayText("0");
     });
   }
 
   function handleConfirmComplete() {
     if (pending || !completeDate) return;
     startTransition(async () => {
-      await completeBucket(bucket.id, completeDate);
-      setCompleteOpen(false);
+      if (await runAction(openToast, () => completeBucket(bucket.id, completeDate), "저장했어요")) setCompleteOpen(false);
     });
   }
 
@@ -219,12 +229,12 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
       <motion.div
         role="button"
         tabIndex={0}
-        onClick={() => setEditOpen(true)}
+        onClick={openEdit}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            setEditOpen(true);
+            openEdit();
           }
         }}
         whileTap={allowMotion ? { scale: 0.98 } : undefined}
@@ -329,7 +339,9 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
       </motion.div>
 
       
-      <BucketFormSheet bucket={bucket} open={editOpen} onClose={() => setEditOpen(false)} />
+      {editSeq > 0 && (
+        <BucketFormSheet key={editSeq} bucket={bucket} open={editOpen} onClose={() => setEditOpen(false)} />
+      )}
 
       <BottomSheet
         open={completeOpen}

@@ -1,9 +1,9 @@
 "use client";
 
-import { lazy, Suspense, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { AMOUNT_INPUT_FORMAT } from "@/lib/number-input";
-import { ChevronLeft, Plus } from "lucide-react";
-import { BottomSheet, Button, IconButton, ListRow, SegmentedControl, TextButton, TextField } from "@/components/ui";
+import { ChevronLeft } from "lucide-react";
+import { BottomSheet, IconButton, ListRow, SegmentedControl, TextButton, TextField, useToast } from "@/components/ui";
 import { addCashFlow, updateCashFlow, type AddCashFlowData } from "@/app/actions/budget";
 import {
   CASHFLOW_SECTIONS,
@@ -11,13 +11,13 @@ import {
   SECTION_LABELS,
   getCategoryKeys,
   getDefaultCategory,
-  normalizeEmoji,
   sectionHasCategories,
   type CashFlowSection,
 } from "@/lib/cashflow-categories";
 
-/** 전체 이모지 피커 — 이모지 단계로 들어갈 때만 로드 */
-const EmojiPickerPanel = lazy(() => import("@/components/EmojiPickerPanel"));
+import { autoIconKey, CASHFLOW_ICONS, chosenIconKey } from "@/lib/cashflow-icons";
+import { runAction } from "@/lib/run-action";
+import IconPicker from "./IconPicker";
 
 export interface CashFlowItem {
   id: string;
@@ -29,7 +29,7 @@ export interface CashFlowItem {
   isCompleted: boolean;
   /** 알바 근무지 실수령 동기화 항목 — 수정·삭제는 근무에서만 반영 */
   workplaceId?: string | null;
-  /** 월급제 급여면 "1월 급여" — 금액·이모지만 수정 */
+  /** 월급제 급여면 "1월 급여" — 금액·아이콘만 수정 */
   salaryLabel?: string | null;
 }
 
@@ -44,7 +44,7 @@ function initialCategory(item: CashFlowItem | undefined, section: CashFlowSectio
   return getDefaultCategory(section);
 }
 
-/** 내역 추가 / 수정 공용 시트. 구분 → 카테고리(분류별 선택지가 3개라 SegmentedControl) → 이모지(같은 시트 안 step 전환) */
+/** 내역 추가 / 수정 공용 시트. 구분 → 카테고리(분류별 선택지가 3개라 SegmentedControl) → 아이콘(같은 시트 안 step 전환) */
 export default function CashFlowFormSheet({
   item,
   monthlyBudgetId,
@@ -66,10 +66,15 @@ export default function CashFlowFormSheet({
   const initialSection = item ? toSection(item.type) : null;
   const [type, setType] = useState<CashFlowSection | null>(initialSection);
   const [category, setCategory] = useState<string | null>(initialCategory(item, initialSection));
-  const [emoji, setEmoji] = useState(item?.emoji ?? "");
+  /** 직접 고른 아이콘 저장값. null 이면 자동 */
+  const initialIcon = chosenIconKey(item?.emoji) ? item!.emoji : null;
+  const [icon, setIcon] = useState<string | null>(initialIcon);
+  const { openToast } = useToast();
   const [title, setTitle] = useState(item?.title ?? "");
   const [amount, setAmount] = useState(item ? String(item.amount) : "");
-  const [step, setStep] = useState<"form" | "emoji">("form");
+  const [step, setStep] = useState<"form" | "icon">("form");
+
+  const PreviewIcon = CASHFLOW_ICONS[chosenIconKey(icon) ?? autoIconKey(title, type ?? "EXPENSE")].icon;
 
   const parsedAmount = parseInt(amount, 10);
   const valid =
@@ -84,7 +89,7 @@ export default function CashFlowFormSheet({
     setStep("form");
     setType(initialSection);
     setCategory(initialCategory(item, initialSection));
-    setEmoji(item?.emoji ?? "");
+    setIcon(initialIcon);
     setTitle(item?.title ?? "");
     setAmount(item ? String(item.amount) : "");
   }
@@ -105,18 +110,19 @@ export default function CashFlowFormSheet({
     const base = {
       type,
       category: sectionHasCategories(type) ? category : null,
-      emoji: emoji || null,
+      emoji: icon,
       title: title.trim(),
       amount: parsedAmount,
     };
     startTransition(async () => {
-      if (item) {
-        await updateCashFlow(item.id, base);
-      } else {
-        const data: AddCashFlowData = { ...base, monthlyBudgetId };
-        await addCashFlow(data);
-        resetToInitial();
-      }
+      const data: AddCashFlowData = { ...base, monthlyBudgetId };
+      const ok = await runAction(
+        openToast,
+        () => (item ? updateCashFlow(item.id, base) : addCashFlow(data)),
+        "저장했어요",
+      );
+      if (!ok) return;
+      if (!item) resetToInitial();
       onClose();
     });
   }
@@ -126,12 +132,11 @@ export default function CashFlowFormSheet({
       open={open}
       onClose={handleClose}
       hasTextField
-      bodyFill={step === "emoji"}
       header={
-        step === "emoji" ? (
+        step === "icon" ? (
           <div className="flex items-center gap-1">
             <IconButton aria-label="뒤로가기" icon={ChevronLeft} variant="clear" iconSize={24} onClick={() => setStep("form")} />
-            <BottomSheet.Header>이모지 선택</BottomSheet.Header>
+            <BottomSheet.Header>아이콘 선택</BottomSheet.Header>
           </div>
         ) : (
           <BottomSheet.Header>{isEdit ? "내역 수정" : "새 내역 추가"}</BottomSheet.Header>
@@ -160,34 +165,16 @@ export default function CashFlowFormSheet({
         ) : undefined
       }
     >
-      {step === "emoji" ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 pb-1">
-          <div className="flex w-full flex-none justify-end">
-            <Button
-              size="small"
-              color="light"
-              variant="weak"
-              disabled={!emoji}
-              onClick={() => {
-                setEmoji("");
-                setStep("form");
-              }}
-            >
-              지우기
-            </Button>
-          </div>
-          <div className="min-h-[230px] w-full min-w-0 flex-1 overflow-hidden">
-            <Suspense fallback={<div className="st12 flex h-48 items-center justify-center font-medium text-fg-tertiary">불러오는 중...</div>}>
-              <EmojiPickerPanel
-                theme={typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light"}
-                onSelect={(native) => {
-                  setEmoji(normalizeEmoji(native) ?? "");
-                  setStep("form");
-                }}
-              />
-            </Suspense>
-          </div>
-        </div>
+      {step === "icon" ? (
+        <IconPicker
+          value={icon}
+          title={title}
+          type={type ?? "EXPENSE"}
+          onSelect={(value) => {
+            setIcon(value);
+            setStep("form");
+          }}
+        />
       ) : (
         <div className="flex flex-col gap-4 pb-1 pt-2">
           {!isSalary && (
@@ -214,14 +201,13 @@ export default function CashFlowFormSheet({
             border="none"
             horizontalPadding="small"
             className="rounded-control bg-divider"
-            onClick={() => setStep("emoji")}
-            contents={<span className="t5 font-medium text-fg-tertiary">이모지 (선택)</span>}
+            onClick={() => setStep("icon")}
+            contents={<span className="t5 font-medium text-fg-tertiary">아이콘</span>}
             right={
-              emoji ? (
-                <span className="text-lg leading-none">{emoji}</span>
-              ) : (
-                <Plus className="h-5 w-5 text-fg-tertiary" aria-hidden />
-              )
+              <span className="t5 flex items-center gap-2 font-medium text-foreground">
+                <PreviewIcon className="h-5 w-5 text-fg-tertiary" aria-hidden />
+                {icon ? "" : "자동"}
+              </span>
             }
           />
           {!isSalary && (

@@ -18,7 +18,7 @@ export function BudgetHeader({ month, budgetRule }: { month: string; budgetRule:
         title={
           <Top.TitleParagraph size={22}>월별 예산</Top.TitleParagraph>
         }
-        subtitleBottom={<Top.SubtitleParagraph size={15}>월간 예산 수립, 집행 추적</Top.SubtitleParagraph>}
+        subtitleBottom={<Top.SubtitleParagraph size={15}>월간 예산을 세우고 집행을 확인해요</Top.SubtitleParagraph>}
         right={<MonthNav currentMonth={month} budgetRule={budgetRule} />}
       />
     </>

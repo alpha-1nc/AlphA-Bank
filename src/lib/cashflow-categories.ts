@@ -81,26 +81,6 @@ export function getDefaultCategory(section: CashFlowSection): string | null {
   return getCategoryKeys(section)[0] ?? null;
 }
 
-/**
- * 이모지 입력 정규화: 비어 있으면 null, 한 글자(grapheme)만 사용.
- * pick="last"는 입력란에서 새로 입력한 글자가 기존 글자를 대체하도록 마지막 글자를 사용.
- */
-export function normalizeEmoji(v: unknown, pick: "first" | "last" = "first"): string | null {
-  if (typeof v !== "string") return null;
-  const trimmed = v.trim();
-  if (!trimmed) return null;
-  const Seg = (
-    Intl as unknown as {
-      Segmenter?: new (l?: string, o?: object) => { segment(s: string): Iterable<{ segment: string }> };
-    }
-  ).Segmenter;
-  const chars = Seg
-    ? Array.from(new Seg(undefined, { granularity: "grapheme" }).segment(trimmed), (x) => x.segment)
-    : Array.from(trimmed);
-  const g = pick === "last" ? chars[chars.length - 1] : chars[0];
-  return g ?? null;
-}
-
 /** 지출 합산 대상 판별 (FIXED + VARIABLE + SPECIAL 전부 → type 기준) */
 export function isExpenseType(type: string): boolean {
   return type === "EXPENSE";

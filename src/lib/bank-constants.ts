@@ -65,3 +65,10 @@ export function getBankLogoPath(bankName: string | null): string | null {
   const file = LOGO_MAP[bankName.trim()];
   return file ? `/bank_logos/${file}` : null;
 }
+
+/** 배경이 투명한 로고 */
+const TRANSPARENT_LOGOS = ["키움증권.svg", "한국투자증권.svg", "미래에셋증권.svg"];
+
+export function needsLightBackground(logoPath: string): boolean {
+  return TRANSPARENT_LOGOS.some((file) => logoPath.endsWith(`/${file}`));
+}

@@ -22,6 +22,9 @@ export type DashboardWorkNetResult = {
     monthlyNetPay: number | null;
     paydayOfMonth: number;
     workMinutes: number;
+    isActive: boolean;
+    /** 이 근무지의 실수령 계산값 (월급제는 0) */
+    netPay: number;
   }[];
   /** workplaces[].workMinutes 합 */
   totalWorkMinutes: number;
@@ -129,6 +132,7 @@ export async function getDashboardWorkNet(userId: string): Promise<DashboardWork
   let netPay = 0;
   let recordCount = 0;
   const minutesByWorkplace = new Map<string, number>();
+  const netByWorkplace = new Map<string, number>();
   for (const row of perWpMonth) {
     const wp = workplaces.find((w) => w.id === row.id);
     // 월급제 금액은 근무 기록과 무관하므로 합산하지 않는다
@@ -140,11 +144,13 @@ export async function getDashboardWorkNet(userId: string): Promise<DashboardWork
       (r) => r.date >= range.startInclusive && r.date <= range.endInclusive
     ).length;
     if (wp && isFulltimeWorkplace(wp)) {
-      netPay += computeFulltimeMonthSalarySummary(recs, wp, row.year, row.month)
-        .netPay;
+      const net = computeFulltimeMonthSalarySummary(recs, wp, row.year, row.month).netPay;
+      netPay += net;
+      netByWorkplace.set(row.id, net);
     } else {
       const summary = computeMonthSalarySummary(recs, row.year, row.month);
       netPay += summary.netPay;
+      netByWorkplace.set(row.id, summary.netPay);
       minutesByWorkplace.set(row.id, summary.totalWorkMinutes);
     }
   }
@@ -162,6 +168,8 @@ export async function getDashboardWorkNet(userId: string): Promise<DashboardWork
       monthlyNetPay: w.monthlyNetPay,
       paydayOfMonth: w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth,
       workMinutes: minutesByWorkplace.get(w.id) ?? 0,
+      isActive: w.isActive,
+      netPay: netByWorkplace.get(w.id) ?? 0,
     })),
     totalWorkMinutes: Array.from(minutesByWorkplace.values()).reduce((a, b) => a + b, 0),
     recordCount,

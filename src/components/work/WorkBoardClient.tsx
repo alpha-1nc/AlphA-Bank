@@ -210,7 +210,7 @@ export default function WorkBoardClient({ initialWorkplaces, selector, readOnly 
         }
         subtitleBottom={
           <Top.SubtitleParagraph size={15}>
-            근무지별 시급·근무 기록으로 실수령액과 월별 추이를 확인합니다
+            근무지별 시급·근무 기록으로 실수령액과 월별 추이를 확인해요
           </Top.SubtitleParagraph>
         }
       />

@@ -5,11 +5,12 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { ensureUserRowExists } from "@/lib/ensure-user";
 import {
-  normalizeEmoji,
   normalizeSectionCategory,
   type CashFlowSection,
 } from "@/lib/cashflow-categories";
 import { isMonthlyWorkplace } from "@/lib/workplace-type";
+import { nextStoredIcon } from "@/lib/cashflow-icons";
+import { ActionError, guard } from "@/lib/action-guard";
 
 export interface AddCashFlowData {
   /** 섹션: INCOME | EXPENSE | SAVING */
@@ -120,130 +121,124 @@ export interface UpdateCashFlowData {
   /** 섹션 변경 시 category와 함께 전달 */
   type?: CashFlowSection;
   category?: string | null;
-  /** 빈 문자열/null이면 이모지 제거 */
+  /** 아이콘 저장값. null 이면 자동 */
   emoji?: string | null;
 }
 
-/**
- * 개별 CashFlow(현금흐름)의 이름, 금액, 계좌, 섹션·카테고리, 이모지를 수정합니다.
- * 알바 근무지에서 동기화된 수입(workplaceId 있음)은 근무 기록에서만 갱신됩니다.
- * 월급제 급여는 금액·이모지만 고칠 수 있습니다.
- */
-export async function updateCashFlow(id: string, data: UpdateCashFlowData) {
-  const userId = await getCurrentUserId();
-  const linked = await prisma.cashFlow.findFirst({
-    where: { id, monthlyBudget: { userId } },
-    select: { workplace: { select: { type: true } } },
-  });
-  if (!linked) return;
-  if (linked.workplace) {
-    if (!isMonthlyWorkplace(linked.workplace)) return;
-    data = { amount: data.amount, emoji: data.emoji };
-  }
+const NOT_FOUND = "내역을 찾을 수 없어요. 새로고침해 주세요.";
+const LINKED = "근무 기록에서 만든 항목이라 여기서는 바꿀 수 없어요.";
 
-  const updateData: {
-    title?: string;
-    amount?: number;
-    type?: string;
-    category?: string | null;
-    emoji?: string | null;
-  } = {};
-
-  if (data.title !== undefined) {
-    const trimmed = data.title.trim();
-    if (!trimmed) return;
-    updateData.title = trimmed;
-  }
-  if (data.amount !== undefined) {
-    const num = typeof data.amount === "string" ? parseInt(data.amount, 10) : data.amount;
-    if (!isNaN(num) && num >= 0) {
-      updateData.amount = num;
-    }
-  }
-  if (data.type !== undefined) {
-    const normalized = normalizeSectionCategory(data.type, data.category);
-    if (!normalized) return;
-    updateData.type = normalized.type;
-    updateData.category = normalized.category;
-  }
-  if (data.emoji !== undefined) {
-    updateData.emoji = normalizeEmoji(data.emoji);
-  }
-
-  if (Object.keys(updateData).length === 0) return;
-
-  await prisma.cashFlow.update({
-    where: { id },
-    data: updateData,
-  });
+function revalidateBudget() {
   revalidatePath("/budget");
   revalidatePath("/");
 }
 
-/**
- * 이모지만 갱신합니다. 알바 동기화 항목(workplaceId 있음)도 허용 — 이모지는 표시용이며
- * 금액·제목·구분·카테고리는 이 경로로 바뀌지 않습니다.
- */
-export async function updateCashFlowEmoji(id: string, emoji: string | null) {
-  const userId = await getCurrentUserId();
-  const row = await prisma.cashFlow.findFirst({
-    where: { id, monthlyBudget: { userId } },
-    select: { id: true },
-  });
-  if (!row) return;
-  await prisma.cashFlow.update({ where: { id }, data: { emoji: normalizeEmoji(emoji) } });
-  revalidatePath("/budget");
-  revalidatePath("/");
-}
-
-export async function addCashFlow(data: AddCashFlowData) {
-  const userId = await getCurrentUserId();
-  const budget = await prisma.monthlyBudget.findFirst({
-    where: { id: data.monthlyBudgetId, userId },
-  });
-  if (!budget) return;
-
-  const normalized = normalizeSectionCategory(data.type, data.category);
-  if (!normalized) return;
-
-  await prisma.cashFlow.create({
-    data: {
-      type: normalized.type,
-      category: normalized.category,
-      emoji: normalizeEmoji(data.emoji),
-      title: data.title.trim(),
-      amount: data.amount,
-      monthlyBudgetId: data.monthlyBudgetId,
-    },
-  });
-  revalidatePath("/budget");
-  revalidatePath("/");
-}
-
-export async function toggleCashFlow(id: string, currentStatus: boolean) {
-  const userId = await getCurrentUserId();
-  const flow = await prisma.cashFlow.findFirst({
-    where: { id, monthlyBudget: { userId } },
-  });
-  if (!flow) return;
-  await prisma.cashFlow.update({
-    where: { id },
-    data: { isCompleted: !currentStatus },
-  });
-
-  revalidatePath("/budget");
-  revalidatePath("/");
-}
-
-export async function deleteCashFlow(id: string) {
+async function findMine(id: string) {
   const userId = await getCurrentUserId();
   const row = await prisma.cashFlow.findFirst({
     where: { id, monthlyBudget: { userId } },
     include: { workplace: { select: { type: true } } },
   });
-  if (!row) return;
-  if (row.workplace && !isMonthlyWorkplace(row.workplace)) return;
-  await prisma.cashFlow.delete({ where: { id } });
-  revalidatePath("/budget");
-  revalidatePath("/");
+  if (!row) throw new ActionError(NOT_FOUND);
+  return row;
+}
+
+/**
+ * 개별 CashFlow(현금흐름)의 이름, 금액, 섹션·카테고리, 아이콘을 수정합니다.
+ * 알바 근무지에서 동기화된 수입(workplaceId 있음)은 근무 기록에서만 갱신됩니다.
+ * 월급제 급여는 금액·아이콘만 고칠 수 있습니다.
+ */
+export async function updateCashFlow(id: string, data: UpdateCashFlowData) {
+  return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    const row = await findMine(id);
+    if (row.workplace) {
+      if (!isMonthlyWorkplace(row.workplace)) throw new ActionError(LINKED);
+      data = { amount: data.amount, emoji: data.emoji };
+    }
+
+    const updateData: {
+      title?: string;
+      amount?: number;
+      type?: string;
+      category?: string | null;
+      emoji?: string | null;
+    } = {};
+
+    if (data.title !== undefined) {
+      const trimmed = data.title.trim();
+      if (!trimmed) throw new ActionError("내역을 입력해 주세요.");
+      updateData.title = trimmed;
+    }
+    if (data.amount !== undefined) {
+      const num = typeof data.amount === "string" ? parseInt(data.amount, 10) : data.amount;
+      if (isNaN(num) || num < 0) throw new ActionError("금액을 올바르게 입력해 주세요.");
+      updateData.amount = num;
+    }
+    if (data.type !== undefined) {
+      const normalized = normalizeSectionCategory(data.type, data.category);
+      if (!normalized) throw new ActionError("구분과 카테고리를 골라 주세요.");
+      updateData.type = normalized.type;
+      updateData.category = normalized.category;
+    }
+    if (data.emoji !== undefined) {
+      updateData.emoji = nextStoredIcon(row.emoji, data.emoji);
+    }
+
+    await prisma.cashFlow.update({ where: { id }, data: updateData });
+    revalidateBudget();
+  });
+}
+
+/**
+ * 아이콘만 갱신합니다. 알바 동기화 항목(workplaceId 있음)도 허용 — 아이콘은 표시용이며
+ * 금액·제목·구분·카테고리는 이 경로로 바뀌지 않습니다.
+ */
+export async function updateCashFlowIcon(id: string, choice: string | null) {
+  return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    const row = await findMine(id);
+    await prisma.cashFlow.update({ where: { id }, data: { emoji: nextStoredIcon(row.emoji, choice) } });
+    revalidateBudget();
+  });
+}
+
+export async function addCashFlow(data: AddCashFlowData) {
+  return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    const userId = await getCurrentUserId();
+    const budget = await prisma.monthlyBudget.findFirst({
+      where: { id: data.monthlyBudgetId, userId },
+    });
+    if (!budget) throw new ActionError("예산을 찾을 수 없어요. 새로고침해 주세요.");
+
+    const normalized = normalizeSectionCategory(data.type, data.category);
+    if (!normalized) throw new ActionError("구분과 카테고리를 골라 주세요.");
+
+    await prisma.cashFlow.create({
+      data: {
+        type: normalized.type,
+        category: normalized.category,
+        emoji: nextStoredIcon(null, data.emoji ?? null),
+        title: data.title.trim(),
+        amount: data.amount,
+        monthlyBudgetId: data.monthlyBudgetId,
+      },
+    });
+    revalidateBudget();
+  });
+}
+
+export async function toggleCashFlow(id: string, currentStatus: boolean) {
+  return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    await findMine(id);
+    await prisma.cashFlow.update({ where: { id }, data: { isCompleted: !currentStatus } });
+    revalidateBudget();
+  });
+}
+
+export async function deleteCashFlow(id: string) {
+  return guard("삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    const row = await findMine(id);
+    if (row.workplace && !isMonthlyWorkplace(row.workplace)) throw new ActionError(LINKED);
+    await prisma.cashFlow.delete({ where: { id } });
+    revalidateBudget();
+  });
 }

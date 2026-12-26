@@ -2,12 +2,15 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { toggleCashFlow, deleteCashFlow } from "@/app/actions/budget";
-import { Button, Checkbox, ListRow, useDialog } from "@/components/ui";
+import { Button, Checkbox, ListRow, useDialog, useToast } from "@/components/ui";
 import { CASHFLOW_SECTIONS, SECTION_LABELS, getCategoryLabel, type CashFlowSection } from "@/lib/cashflow-categories";
 import { cn } from "@/lib/utils";
 import { formatWon } from "@/lib/format-money";
 import { SortControl, useSortState, type SortOption } from "@/components/SortControl";
-import EmojiOnlySheet from "./EmojiOnlySheet";
+import IconOnlySheet from "./IconOnlySheet";
+import CashFlowIcon from "./CashFlowIcon";
+import { runAction } from "@/lib/run-action";
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import CashFlowFormSheet, { type CashFlowItem } from "./CashFlowFormSheet";
 
 type BudgetSort = "amountDesc" | "amountAsc" | "created";
@@ -58,13 +61,9 @@ function CashFlowRow({
       border={last ? "none" : "indented"}
       verticalPadding="medium"
       className={cn(pending && "opacity-70")}
-      /* 알바 동기화 항목은 금액·제목을 근무에서만 수정 → 탭하면 이모지 전용 시트 */
+      /* 알바 동기화 항목은 금액·제목을 근무에서만 수정 → 탭하면 아이콘 전용 시트 */
       onClick={onEdit}
-      left={
-        <span className="flex h-9 w-9 items-center justify-center text-[24px] leading-none" aria-hidden>
-          {item.emoji ?? ""}
-        </span>
-      }
+      left={<CashFlowIcon stored={item.emoji} title={item.title} type={item.type} />}
       contents={
         <div className="flex min-w-0 items-center gap-3">
           <ListRow.Texts
@@ -110,37 +109,36 @@ interface CashFlowBoardProps {
 export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: CashFlowBoardProps) {
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<CashFlowItem | null>(null);
-  const [emojiItem, setEmojiItem] = useState<CashFlowItem | null>(null);
+  const [iconItem, setIconItem] = useState<CashFlowItem | null>(null);
   const [togglePending, startToggleTransition] = useTransition();
   const { openConfirm } = useDialog();
+  const { openToast } = useToast();
   const [sort, setSort] = useSortState("alpha-bank:budget-sort", SORT_OPTIONS);
 
   function handleToggle(item: CashFlowItem) {
     startToggleTransition(async () => {
-      await toggleCashFlow(item.id, item.isCompleted);
+      await runAction(openToast, () => toggleCashFlow(item.id, item.isCompleted));
     });
   }
 
   function handleDelete(id: string) {
     startToggleTransition(async () => {
-      await deleteCashFlow(id);
+      if (await runAction(openToast, () => deleteCashFlow(id), "삭제했어요")) setEditingItem(null);
     });
   }
 
   function handleEdit(item: CashFlowItem) {
-    if (item.workplaceId && !item.salaryLabel) setEmojiItem(item);
+    if (item.workplaceId && !item.salaryLabel) setIconItem(item);
     else setEditingItem(item);
   }
 
   async function handleDeleteWithConfirm(item: CashFlowItem) {
     const ok = await openConfirm({
       title: `"${item.title}" 내역을 삭제할까요?`,
-      confirmButton: "삭제",
-      cancelButton: "취소",
+      ...DELETE_CONFIRM_BUTTONS,
     });
     if (!ok) return;
     handleDelete(item.id);
-    setEditingItem(null);
   }
 
   const grouped = CASHFLOW_SECTIONS.map((t) => ({
@@ -167,7 +165,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
         {grouped.map(({ type: groupType, label, items }) => (
           <div key={groupType} className="flex flex-col gap-3">
             <div className="flex items-baseline gap-2 px-1">
-              <h3 className="t6 font-semibold text-foreground">{label}</h3>
+              <h3 className="t5 font-bold text-foreground">{label}</h3>
               <span className="t7 numeric text-fg-tertiary">{items.length}</span>
             </div>
             {items.length === 0 ? (
@@ -193,7 +191,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
         ))}
       </div>
 
-      {emojiItem && <EmojiOnlySheet key={emojiItem.id} item={emojiItem} onClose={() => setEmojiItem(null)} />}
+      {iconItem && <IconOnlySheet key={iconItem.id} item={iconItem} onClose={() => setIconItem(null)} />}
 
       {editingItem && (
         <CashFlowFormSheet

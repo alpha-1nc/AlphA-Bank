@@ -13,6 +13,11 @@ export interface BudgetRule {
   history: { effectiveMonth: string; startDay: number }[];
 }
 
+/** 주소 등에서 받은 값이 화면에서 고를 수 있는 범위(2000~2100)의 "YYYY-MM" 인지 */
+export function isValidMonth(month: string): boolean {
+  return /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(month);
+}
+
 export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1 + delta, 1));

@@ -1,9 +1,10 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { getOrCreateMonthlyBudget } from "@/app/actions/budget";
 import { getBudgetRule } from "@/app/actions/settings";
 import { computeBudgetTotals } from "@/lib/budget-totals";
-import { getCurrentBudgetMonth } from "@/lib/budget-period";
+import { getCurrentBudgetMonth, isValidMonth } from "@/lib/budget-period";
 import { BudgetSummary } from "./BudgetSummary";
 import { CashFlowBoard } from "./CashFlowBoard";
 import { ImportPreviousMonthButton } from "./ImportPreviousMonthButton";
@@ -11,10 +12,6 @@ import { BudgetHeader } from "./BudgetHeader";
 import { addMonthlySalaries, salaryLabel } from "@/lib/monthly-salary";
 
 export const dynamic = "force-dynamic";
-
-function isValidMonth(s: string): boolean {
-  return /^\d{4}-\d{2}$/.test(s);
-}
 
 export default async function BudgetPage({
   searchParams,
@@ -25,8 +22,10 @@ export default async function BudgetPage({
   const budgetRule = await getBudgetRule();
   const defaultMonth = getCurrentBudgetMonth(budgetRule);
   const raw = searchParams?.month;
-  const rawMonth = (typeof raw === "string" ? raw : raw?.[0]) ?? defaultMonth;
-  const month = isValidMonth(rawMonth) ? rawMonth : defaultMonth;
+  const rawMonth = typeof raw === "string" ? raw : raw?.[0];
+  // 잘못된 주소로 빈 예산이 생기지 않게 현재 예산 월 주소로 보낸다
+  if (rawMonth !== undefined && !isValidMonth(rawMonth)) redirect("/budget");
+  const month = rawMonth ?? defaultMonth;
 
   const salaryWorkplaceIds = await addMonthlySalaries(userId, month, budgetRule);
   const budget = await getOrCreateMonthlyBudget(month, userId);

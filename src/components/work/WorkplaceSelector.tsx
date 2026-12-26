@@ -33,6 +33,9 @@ export default function WorkplaceSelector({
     );
   }
 
+  // 하나뿐이면 고를 것이 없다
+  if (workplaces.length === 1) return null;
+
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
       <Tab

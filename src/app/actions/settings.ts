@@ -195,26 +195,3 @@ function escapeCSV(value: string): string {
   }
   return value;
 }
-
-export async function factoryReset(confirmText: string) {
-  if (confirmText !== "AlphA Inc.") {
-    throw new Error("Invalid confirmation text.");
-  }
-
-  const userId = await getCurrentUserId();
-
-  await prisma.$transaction(async (tx) => {
-    const budgets = await tx.monthlyBudget.findMany({
-      where: { userId },
-      select: { id: true },
-    });
-    const budgetIds = budgets.map((b) => b.id);
-
-    await tx.cashFlow.deleteMany({ where: { monthlyBudgetId: { in: budgetIds } } });
-    await tx.monthlyBudget.deleteMany({ where: { userId } });
-    await tx.bucketList.deleteMany({ where: { userId } });
-    await tx.account.deleteMany({ where: { userId } });
-  });
-
-  revalidatePath("/", "layout");
-}

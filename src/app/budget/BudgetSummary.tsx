@@ -20,7 +20,7 @@ const cards: {
   { key: "income", label: "예상 수입", icon: TrendingUp, color: "text-foreground" },
   { key: "expense", label: "예상 지출", icon: TrendingDown, color: "text-negative" },
   { key: "saving", label: "저축 및 투자", icon: PiggyBank, color: "text-positive" },
-  { key: "living", label: "생활비 잔액", icon: Wallet, color: "text-foreground" },
+  { key: "living", label: "개인 생활비", icon: Wallet, color: "text-foreground" },
 ];
 
 export function BudgetSummary({

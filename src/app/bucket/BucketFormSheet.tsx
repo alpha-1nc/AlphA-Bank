@@ -12,6 +12,9 @@ import {
 } from "@/components/ui";
 import { addBucket, updateBucket, deleteBucket } from "@/app/actions/bucket";
 import { compressImageForUpload } from "@/lib/compress-image";
+import { bucketFormValues } from "@/lib/bucket-form";
+import { runAction } from "@/lib/run-action";
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import type { BucketItem } from "./BucketBoard";
 
 const IMPORTANCE_OPTIONS = ["1", "2", "3", "4", "5"] as const;
@@ -33,11 +36,13 @@ export default function BucketFormSheet({
   const { openToast } = useToast();
   const { openConfirm } = useDialog();
 
-  const [title, setTitle] = useState(bucket?.title ?? "");
-  const [importance, setImportance] = useState(bucket ? String(bucket.importance) : "3");
-  const [targetAmount, setTargetAmount] = useState(bucket ? String(bucket.targetAmount) : "");
-  const [currentAmount, setCurrentAmount] = useState(bucket ? String(bucket.currentAmount) : "");
-  const [imageUrl, setImageUrl] = useState(bucket?.imageUrl ?? "");
+  // 부모가 열 때마다 key 를 바꿔 새로 마운트하므로 항상 최신 목표로 시작한다
+  const initial = bucketFormValues(bucket);
+  const [title, setTitle] = useState(initial.title);
+  const [importance, setImportance] = useState(initial.importance);
+  const [targetAmount, setTargetAmount] = useState(initial.targetAmount);
+  const [currentAmount, setCurrentAmount] = useState(initial.currentAmount);
+  const [imageUrl, setImageUrl] = useState(initial.imageUrl);
   const [imgPreviewError, setImgPreviewError] = useState(false);
 
   const parsedTarget = parseInt(targetAmount.replace(/,/g, ""), 10);
@@ -49,11 +54,11 @@ export default function BucketFormSheet({
     (!isEdit || (!isNaN(parsedCurrent) && parsedCurrent >= 0));
 
   function resetToInitial() {
-    setTitle(bucket?.title ?? "");
-    setImportance(bucket ? String(bucket.importance) : "3");
-    setTargetAmount(bucket ? String(bucket.targetAmount) : "");
-    setCurrentAmount(bucket ? String(bucket.currentAmount) : "");
-    setImageUrl(bucket?.imageUrl ?? "");
+    setTitle(initial.title);
+    setImportance(initial.importance);
+    setTargetAmount(initial.targetAmount);
+    setCurrentAmount(initial.currentAmount);
+    setImageUrl(initial.imageUrl);
     setImgPreviewError(false);
   }
 
@@ -92,29 +97,22 @@ export default function BucketFormSheet({
         if (finalImageUrl?.startsWith("data:image/")) {
           finalImageUrl = await compressImageForUpload(finalImageUrl);
         }
-        if (bucket) {
-          await updateBucket(bucket.id, {
-            title: title.trim(),
-            importance: Number(importance),
-            targetAmount: parsedTarget,
-            currentAmount: parsedCurrent,
-            imageUrl: finalImageUrl,
-          });
-        } else {
-          await addBucket({
-            title: title.trim(),
-            importance: Number(importance),
-            targetAmount: parsedTarget,
-            imageUrl: finalImageUrl,
-          });
-          resetToInitial();
-        }
+        const input = {
+          title: title.trim(),
+          importance: Number(importance),
+          targetAmount: parsedTarget,
+          imageUrl: finalImageUrl,
+        };
+        const ok = await runAction(
+          openToast,
+          () => (bucket ? updateBucket(bucket.id, { ...input, currentAmount: parsedCurrent }) : addBucket(input)),
+          "저장했어요",
+        );
+        if (!ok) return;
+        if (!bucket) resetToInitial();
         onClose();
       } catch {
-        openToast(
-          `목표 ${isEdit ? "수정" : "추가"}에 실패했습니다. 네트워크를 확인하거나 잠시 후 다시 시도해 주세요.`,
-          { type: "bottom" },
-        );
+        openToast("이미지를 처리하지 못했어요. 다른 이미지로 시도해 주세요.", { type: "bottom" });
       }
     });
   }
@@ -122,14 +120,12 @@ export default function BucketFormSheet({
   async function handleDelete() {
     if (!bucket) return;
     const ok = await openConfirm({
-      title: `"${bucket.title}" 목표를 삭제하시겠습니까?`,
-      confirmButton: "삭제",
-      cancelButton: "취소",
+      title: `"${bucket.title}" 목표를 삭제할까요?`,
+      ...DELETE_CONFIRM_BUTTONS,
     });
     if (!ok) return;
     startDelete(async () => {
-      await deleteBucket(bucket.id);
-      onClose();
+      if (await runAction(openToast, () => deleteBucket(bucket.id), "삭제했어요")) onClose();
     });
   }
 

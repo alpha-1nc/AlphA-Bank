@@ -7,7 +7,6 @@ import { Briefcase, Check, ChevronDown, ChevronLeft } from "lucide-react";
 import {
   BottomSheet,
   Button,
-  ConfirmDialog,
   IconButton,
   ListRow,
   SegmentedControl,
@@ -35,6 +34,7 @@ import {
   payPeriodModeLabel,
 } from "@/lib/work-pay-schedule";
 import SettingsSection, { SettingsIconBox } from "@/components/settings/SettingsSection";
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 
 const PAYDAY_OPTIONS = Array.from({ length: 31 }, (_, i) => i + 1);
 
@@ -77,14 +77,6 @@ function workplaceSummary(w: Workplace): string {
       ? ` · ${w.resignDate.replaceAll("-", ".")} 퇴사`
       : " · 퇴사";
   return `${pay} · 매월 ${w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth}일 월급${state}`;
-}
-
-function negativeConfirm(label: string) {
-  return (
-    <ConfirmDialog.ConfirmButton color="light" variant="fill" style={{ color: "var(--tk-negative)" }}>
-      {label}
-    </ConfirmDialog.ConfirmButton>
-  );
 }
 
 /** Switch 를 누를 때 행의 onClick 이 같이 실행되지 않도록 */
@@ -281,10 +273,9 @@ export default function WorkplaceSettingsCard({
       return;
     }
     const ok = await openConfirm({
-      title: `「${w.name}」 근무지를 삭제하시겠습니까?`,
+      title: `「${w.name}」 근무지를 삭제할까요?`,
       description: "되돌릴 수 없어요.",
-      confirmButton: negativeConfirm("삭제"),
-      cancelButton: "취소",
+      ...DELETE_CONFIRM_BUTTONS,
     });
     if (!ok) return;
     setError(null);
@@ -364,7 +355,11 @@ export default function WorkplaceSettingsCard({
             새 근무지 추가
           </Button>
         }
-        note="시급·세금·주휴·월급일·급여 기간·재직 여부를 관리합니다. 시급/세금/주휴 저장 시 해당 근무지의 모든 근무 기록에도 동일하게 반영됩니다."
+        note={
+          current.some((w) => w.type !== WORKPLACE_TYPE.MONTHLY)
+            ? "시급·세금·주휴·월급일·급여 기간·재직 여부를 관리해요. 시급·세금·주휴를 저장하면 해당 근무지의 모든 근무 기록에도 똑같이 반영돼요."
+            : undefined
+        }
       >
         {current.length === 0 ? (
           <p className="t7 px-6 py-6 text-center text-fg-tertiary">

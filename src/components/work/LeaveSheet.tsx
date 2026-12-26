@@ -1,5 +1,6 @@
 "use client";
 
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -82,8 +83,7 @@ export default function LeaveSheet({
   async function handleDelete(id: string) {
     const ok = await openConfirm({
       title: "이 받은 기록을 삭제할까요?",
-      confirmButton: "삭제",
-      cancelButton: "취소",
+      ...DELETE_CONFIRM_BUTTONS,
     });
     if (!ok) return;
     startTransition(async () => {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { type AccountType } from "@/lib/asset-constants";
+import { ActionError, guard } from "@/lib/action-guard";
 
 export interface AddAccountData {
   name: string;
@@ -13,45 +14,48 @@ export interface AddAccountData {
   description: string;
 }
 
+function accountData(data: AddAccountData) {
+  const name = data.name.trim();
+  if (!name) throw new ActionError("계좌명을 입력해 주세요.");
+  return {
+    name,
+    type: data.type,
+    bankName: data.bankName.trim() || null,
+    accountNumber: data.accountNumber.trim() || null,
+    description: data.description.trim() || null,
+  };
+}
+
+/** 새 계좌는 같은 종류의 맨 아래에 둔다 */
 export async function addAccount(data: AddAccountData) {
-  const userId = await getCurrentUserId();
-  await prisma.account.create({
-    data: {
-      userId,
-      name: data.name.trim(),
-      type: data.type,
-      bankName: data.bankName.trim() || null,
-      accountNumber: data.accountNumber.trim() || null,
-      description: data.description.trim() || null,
-    },
+  return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    const userId = await getCurrentUserId();
+    const fields = accountData(data);
+    const last = await prisma.account.aggregate({ where: { userId, type: fields.type }, _max: { sortOrder: true } });
+    await prisma.account.create({ data: { userId, ...fields, sortOrder: (last._max.sortOrder ?? -1) + 1 } });
+    revalidatePath("/asset");
+    revalidatePath("/");
   });
-  revalidatePath("/asset");
-  revalidatePath("/");
 }
 
 export async function updateAccount(id: string, data: AddAccountData) {
-  const userId = await getCurrentUserId();
-  await prisma.account.updateMany({
-    where: { id, userId },
-    data: {
-      name: data.name.trim(),
-      type: data.type,
-      bankName: data.bankName.trim() || null,
-      accountNumber: data.accountNumber.trim() || null,
-      description: data.description.trim() || null,
-    },
+  return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    const userId = await getCurrentUserId();
+    const { count } = await prisma.account.updateMany({ where: { id, userId }, data: accountData(data) });
+    if (count === 0) throw new ActionError("계좌를 찾을 수 없어요. 새로고침해 주세요.");
+    revalidatePath("/asset");
+    revalidatePath("/");
   });
-  revalidatePath("/asset");
-  revalidatePath("/");
 }
 
 export async function deleteAccount(id: string) {
-  const userId = await getCurrentUserId();
-  await prisma.account.deleteMany({
-    where: { id, userId },
+  return guard("삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
+    const userId = await getCurrentUserId();
+    const { count } = await prisma.account.deleteMany({ where: { id, userId } });
+    if (count === 0) throw new ActionError("계좌를 찾을 수 없어요. 새로고침해 주세요.");
+    revalidatePath("/asset");
+    revalidatePath("/");
   });
-  revalidatePath("/asset");
-  revalidatePath("/");
 }
 
 /**

@@ -28,6 +28,7 @@ import {
   addAllSubscriptionsToBudget,
 } from "@/app/actions/subscription";
 import { cn } from "@/lib/utils";
+import { runAction } from "@/lib/run-action";
 import { formatWon } from "@/lib/format-money";
 
 interface Subscription {
@@ -88,15 +89,11 @@ export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, t
 
   function handleAddAllToBudget() {
     startAllTransition(async () => {
-      const result = await addAllSubscriptionsToBudget(currentBudgetMonth);
-      if (result.added > 0) {
-        openToast(
-          `${result.added}개 구독이 예산에 반영되었습니다.${result.skipped > 0 ? ` (${result.skipped}개는 이미 반영됨)` : ""}`,
-          { type: "bottom" },
-        );
-      } else {
-        openToast("반영할 구독이 없습니다. (이미 모두 반영되어 있거나 활성 구독이 없습니다)", { type: "bottom" });
-      }
+      await runAction(openToast, () => addAllSubscriptionsToBudget(currentBudgetMonth), (result) =>
+        result.added > 0
+          ? `${result.added}개 구독이 예산에 반영되었습니다.${result.skipped > 0 ? ` (${result.skipped}개는 이미 반영됨)` : ""}`
+          : "반영할 구독이 없습니다. (이미 모두 반영되어 있거나 활성 구독이 없습니다)",
+      );
     });
   }
 
@@ -120,7 +117,7 @@ export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, t
             </Badge>
           </div>
         }
-        subtitleBottom={<Top.SubtitleParagraph size={15}>정기 구독 서비스 관리 및 예산 반영</Top.SubtitleParagraph>}
+        subtitleBottom={<Top.SubtitleParagraph size={15}>정기 구독을 관리하고 예산에 반영해요</Top.SubtitleParagraph>}
         right={<Top.RightButton onClick={() => setAdding(true)}>새 구독 추가</Top.RightButton>}
       />
       <SubscriptionFormSheet open={adding} onClose={() => setAdding(false)} />
@@ -182,6 +179,7 @@ interface RowProps {
 
 function SubscriptionRow({ subscription: sub, last, onEdit }: RowProps) {
   const [isPendingToggle, startToggle] = useTransition();
+  const { openToast } = useToast();
 
   // 일시정지 행은 전체를 fg-disabled로 흐리게
   const off = !sub.isActive;
@@ -195,7 +193,7 @@ function SubscriptionRow({ subscription: sub, last, onEdit }: RowProps) {
 
   function handleToggle() {
     startToggle(async () => {
-      await toggleSubscriptionActive(sub.id);
+      await runAction(openToast, () => toggleSubscriptionActive(sub.id), "저장했어요");
     });
   }
 

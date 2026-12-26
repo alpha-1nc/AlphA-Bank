@@ -18,7 +18,7 @@ export default function DashboardHeader({ title, asOfLabel }: { title: ReactNode
           </Badge>
         </div>
       }
-      subtitleBottom={<Top.SubtitleParagraph size={15}>이번 달 월급과 예산 한눈에 보기</Top.SubtitleParagraph>}
+      subtitleBottom={<Top.SubtitleParagraph size={15}>이번 달 월급과 예산을 한눈에 봐요</Top.SubtitleParagraph>}
     />
   );
 }

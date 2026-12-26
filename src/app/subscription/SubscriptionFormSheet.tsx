@@ -11,6 +11,8 @@ import {
   addSubscriptionToBudget,
 } from "@/app/actions/subscription";
 import { SUBSCRIPTION_CATEGORIES } from "@/lib/subscription-constants";
+import { runAction } from "@/lib/run-action";
+import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 
 interface Subscription {
   id: string;
@@ -83,12 +85,13 @@ export default function SubscriptionFormSheet({
         billingDay: parsedDay,
         category,
       };
-      if (subscription) {
-        await updateSubscription(subscription.id, data);
-      } else {
-        await addSubscription(data);
-        resetToInitial();
-      }
+      const ok = await runAction(
+        openToast,
+        () => (subscription ? updateSubscription(subscription.id, data) : addSubscription(data)),
+        "저장했어요",
+      );
+      if (!ok) return;
+      if (!subscription) resetToInitial();
       onClose();
     });
   }
@@ -96,13 +99,11 @@ export default function SubscriptionFormSheet({
   function handleReflect() {
     if (!subscription || !currentBudgetMonth) return;
     startReflect(async () => {
-      const result = await addSubscriptionToBudget(subscription.id, currentBudgetMonth);
-      if (result.alreadyExists) {
-        openToast(`"${subscription.name}"은 이미 이번 달 예산에 반영되어 있습니다.`, { type: "bottom" });
-      } else if (result.success) {
+      await runAction(openToast, () => addSubscriptionToBudget(subscription.id, currentBudgetMonth), (result) => {
+        if (result.alreadyExists) return `"${subscription.name}"은 이미 이번 달 예산에 반영되어 있습니다.`;
         onReflected?.();
-        openToast(`"${subscription.name}"을(를) 이번 달 예산에 반영했습니다.`, { type: "bottom" });
-      }
+        return `"${subscription.name}"을(를) 이번 달 예산에 반영했습니다.`;
+      });
     });
   }
 
@@ -110,13 +111,11 @@ export default function SubscriptionFormSheet({
     if (!subscription) return;
     const ok = await openConfirm({
       title: `"${subscription.name}" 구독을 삭제할까요?`,
-      confirmButton: "삭제",
-      cancelButton: "취소",
+      ...DELETE_CONFIRM_BUTTONS,
     });
     if (!ok) return;
     startDelete(async () => {
-      await deleteSubscription(subscription.id);
-      onClose();
+      if (await runAction(openToast, () => deleteSubscription(subscription.id), "삭제했어요")) onClose();
     });
   }
 

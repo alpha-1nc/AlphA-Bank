@@ -16,6 +16,7 @@ import { getCurrentBudgetMonth, shiftMonth } from "@/lib/budget-period";
 import BudgetMonthLabel from "@/components/BudgetMonthLabel";
 import { addMonthlySalaries } from "@/lib/monthly-salary";
 import { isMonthlyWorkplace } from "@/lib/workplace-type";
+import { paydayCardWorkplaces } from "@/lib/payday-card";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,8 @@ export default async function DashboardPage() {
   const today = kstParts(new Date());
 
   // ── 월급 카드: 가장 가까운 지급일 ───────────────────────────────────────────
-  const nextPaydays = workNet.workplaces.map((w) => ({
+  const cardWorkplaces = paydayCardWorkplaces(workNet.workplaces);
+  const nextPaydays = cardWorkplaces.map((w) => ({
     workplace: w,
     ...getNextPayday(w.paydayOfMonth),
   }));
@@ -92,7 +94,7 @@ export default async function DashboardPage() {
     };
   }
   const monthlyPay = nearest && isMonthlyWorkplace(nearest.workplace) ? nearest.workplace.monthlyNetPay : null;
-  const hourlyCount = workNet.workplaces.filter((w) => !isMonthlyWorkplace(w)).length;
+  const hourlyCount = cardWorkplaces.filter((w) => !isMonthlyWorkplace(w)).length;
   const workplaceLabel = nearest
     ? monthlyPay === null && hourlyCount > 1
       ? `${nearest.workplace.name} 외 ${hourlyCount - 1}곳`

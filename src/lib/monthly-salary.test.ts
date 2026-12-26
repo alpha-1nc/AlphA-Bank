@@ -27,7 +27,7 @@ import { getLastPaydayKey, isPaydayTracked } from "@/lib/retirement";
 import { getDueNotifications } from "@/lib/notification-rules";
 import { syncAllWorkplacesIncomeBudgetForUser } from "@/lib/work-budget-sync";
 import { createWorkplace, deleteWorkplace, retireWorkplace, updateWorkplace } from "@/actions/workplace.actions";
-import { deleteCashFlow, toggleCashFlow, updateCashFlow, updateCashFlowEmoji } from "@/app/actions/budget";
+import { deleteCashFlow, toggleCashFlow, updateCashFlow, updateCashFlowIcon } from "@/app/actions/budget";
 import BudgetPage from "@/app/budget/page";
 import { JK_USER_ID } from "@/lib/user-profiles";
 
@@ -126,7 +126,7 @@ describe("월급 자동 입력", () => {
     await open("2026-11");
     await open("2026-12");
     const [first] = await lines();
-    await updateCashFlow(first.id, { amount: 123, emoji: "💰", title: "바꿈", type: "EXPENSE" });
+    await updateCashFlow(first.id, { amount: 123, emoji: "icon:piggy", title: "바꿈", type: "EXPENSE" });
     const res = await updateWorkplace({
       workplaceId: w.id,
       name: "회사",
@@ -139,7 +139,7 @@ describe("월급 자동 입력", () => {
     for (const m of ["2026-11", "2026-12", "2027-01"]) await open(m);
     const got = await lines();
     expect(got.map((l) => l.amount)).toEqual([123, 3_000_000, 4_000_000]);
-    expect(got[0]).toMatchObject({ emoji: "💰", title: "회사", type: "INCOME" });
+    expect(got[0]).toMatchObject({ emoji: "icon:piggy", title: "회사", type: "INCOME" });
   });
 
   it("시급 예산 동기화는 월급 항목을 지우거나 덮어쓰지 않는다", async () => {
@@ -178,17 +178,17 @@ async function screenItems(month: string) {
 describe("예산에서 급여 수정", () => {
   const thisMonth = () => getCurrentBudgetMonth(rule);
 
-  it("월급 항목은 금액·이모지·집행 체크를 고치면 다시 열어도 유지되고, 지우면 다시 안 생긴다", async () => {
+  it("월급 항목은 금액·아이콘·집행 체크를 고치면 다시 열어도 유지되고, 지우면 다시 안 생긴다", async () => {
     await monthly({ salaryStartMonth: thisMonth() });
     const [made] = await screenItems(thisMonth());
     expect(made.salaryLabel).toBe(salaryLabel(thisMonth())); // 이 값이 있어야 화면이 수정 시트를 연다
 
-    await updateCashFlow(made.id, { amount: 2_950_000, emoji: "💰", title: "회사", type: "INCOME", category: null });
+    await updateCashFlow(made.id, { amount: 2_950_000, emoji: "icon:piggy", title: "회사", type: "INCOME", category: null });
     await toggleCashFlow(made.id, false);
-    expect(await screenItems(thisMonth())).toMatchObject([{ amount: 2_950_000, emoji: "💰", isCompleted: true }]);
+    expect(await screenItems(thisMonth())).toMatchObject([{ amount: 2_950_000, emoji: "icon:piggy", isCompleted: true }]);
 
-    await updateCashFlowEmoji(made.id, "🏦");
-    expect(await screenItems(thisMonth())).toMatchObject([{ amount: 2_950_000, emoji: "🏦" }]);
+    await updateCashFlowIcon(made.id, "icon:bank");
+    expect(await screenItems(thisMonth())).toMatchObject([{ amount: 2_950_000, emoji: "icon:bank" }]);
 
     await deleteCashFlow(made.id);
     expect(await screenItems(thisMonth())).toEqual([]);
