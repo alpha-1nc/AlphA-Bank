@@ -10,7 +10,7 @@ export function salaryLabel(budgetMonth: string): string {
   return `${Number(shiftMonth(budgetMonth, -1).slice(5))}월 급여`;
 }
 
-async function ensureBudgetId(userId: string, month: string): Promise<string> {
+export async function ensureBudgetId(userId: string, month: string): Promise<string> {
   await ensureUserRowExists(userId);
   const where = { userId_month: { userId, month } };
   const found = await prisma.monthlyBudget.findUnique({ where });

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { toggleCashFlow, deleteCashFlow } from "@/app/actions/budget";
+import { toggleCashFlow, deleteCashFlow, type RepeatScope } from "@/app/actions/budget";
+import { Repeat } from "lucide-react";
 import { Button, Checkbox, ListRow, useDialog, useToast } from "@/components/ui";
 import { CASHFLOW_SECTIONS, SECTION_LABELS, getCategoryLabel, type CashFlowSection } from "@/lib/cashflow-categories";
 import { cn } from "@/lib/utils";
@@ -69,7 +70,14 @@ function CashFlowRow({
           <ListRow.Texts
             type="2RowTypeA"
             className="min-w-0 flex-1"
-            top={<span className={cn(done && "line-through text-fg-disabled")}>{item.title}</span>}
+            top={
+              <span className={cn(done && "line-through text-fg-disabled")}>
+                {item.title}
+                {item.repeating && (
+                  <Repeat className="ml-1 inline-block h-3.5 w-3.5 align-[-2px] text-fg-tertiary" aria-label="매달 반복" />
+                )}
+              </span>
+            }
             bottom={<span className={cn(done && "text-fg-disabled")}>{infoLine}</span>}
           />
           <ListRow.Texts
@@ -102,11 +110,13 @@ function CashFlowRow({
 interface CashFlowBoardProps {
   monthlyBudgetId: string;
   transactions: CashFlowItem[];
+  /** 현재 예산 월 이후면 매달 반복을 켤 수 있다 */
+  canRepeat: boolean;
   /** 정렬 컨트롤과 같은 줄 왼쪽에 놓을 요소 */
   toolbarLeft?: ReactNode;
 }
 
-export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: CashFlowBoardProps) {
+export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, toolbarLeft }: CashFlowBoardProps) {
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<CashFlowItem | null>(null);
   const [iconItem, setIconItem] = useState<CashFlowItem | null>(null);
@@ -121,9 +131,9 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
     });
   }
 
-  function handleDelete(id: string) {
+  function handleDelete(id: string, scope?: RepeatScope) {
     startToggleTransition(async () => {
-      if (await runAction(openToast, () => deleteCashFlow(id), "삭제했어요")) setEditingItem(null);
+      if (await runAction(openToast, () => deleteCashFlow(id, scope), "삭제했어요")) setEditingItem(null);
     });
   }
 
@@ -132,13 +142,16 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
     else setEditingItem(item);
   }
 
-  async function handleDeleteWithConfirm(item: CashFlowItem) {
-    const ok = await openConfirm({
-      title: `"${item.title}" 내역을 삭제할까요?`,
-      ...DELETE_CONFIRM_BUTTONS,
-    });
-    if (!ok) return;
-    handleDelete(item.id);
+  /** 범위를 골라서 온 반복 항목은 그 선택이 곧 확인이다 */
+  async function handleDeleteWithConfirm(item: CashFlowItem, scope?: RepeatScope) {
+    if (!scope) {
+      const ok = await openConfirm({
+        title: `"${item.title}" 내역을 삭제할까요?`,
+        ...DELETE_CONFIRM_BUTTONS,
+      });
+      if (!ok) return;
+    }
+    handleDelete(item.id, scope);
   }
 
   const grouped = CASHFLOW_SECTIONS.map((t) => ({
@@ -153,7 +166,12 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
       <Button size="large" color="primary" variant="fill" display="block" onClick={() => setAdding(true)}>
         새 내역 추가
       </Button>
-      <CashFlowFormSheet monthlyBudgetId={monthlyBudgetId} open={adding} onClose={() => setAdding(false)} />
+      <CashFlowFormSheet
+        monthlyBudgetId={monthlyBudgetId}
+        canRepeat={canRepeat}
+        open={adding}
+        onClose={() => setAdding(false)}
+      />
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">{toolbarLeft}</div>
         <div className="shrink-0">
@@ -198,6 +216,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, toolbarLeft }: Ca
           key={editingItem.id}
           item={editingItem}
           monthlyBudgetId={monthlyBudgetId}
+          canRepeat={canRepeat}
           open
           onClose={() => setEditingItem(null)}
           onDelete={handleDeleteWithConfirm}

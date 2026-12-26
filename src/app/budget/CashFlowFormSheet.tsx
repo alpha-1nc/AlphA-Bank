@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react";
 import { AMOUNT_INPUT_FORMAT } from "@/lib/number-input";
 import { ChevronLeft } from "lucide-react";
-import { BottomSheet, IconButton, ListRow, SegmentedControl, TextButton, TextField, useToast } from "@/components/ui";
-import { addCashFlow, updateCashFlow, type AddCashFlowData } from "@/app/actions/budget";
+import { BottomSheet, IconButton, ListRow, SegmentedControl, Switch, TextButton, TextField, useToast } from "@/components/ui";
+import { addCashFlow, updateCashFlow, type AddCashFlowData, type RepeatScope } from "@/app/actions/budget";
 import {
   CASHFLOW_SECTIONS,
   CATEGORY_LABELS,
@@ -31,6 +31,10 @@ export interface CashFlowItem {
   workplaceId?: string | null;
   /** 월급제 급여면 "1월 급여" — 금액·아이콘만 수정 */
   salaryLabel?: string | null;
+  /** 이 예산 월에 매달 반복 중 */
+  repeating?: boolean;
+  /** 구독에서 자동으로 들어온 항목 */
+  fromSubscription?: boolean;
 }
 
 /** 저장된 type 이 알 수 없는 값이면 지출로 */
@@ -48,6 +52,7 @@ function initialCategory(item: CashFlowItem | undefined, section: CashFlowSectio
 export default function CashFlowFormSheet({
   item,
   monthlyBudgetId,
+  canRepeat,
   open,
   onClose,
   onDelete,
@@ -55,10 +60,12 @@ export default function CashFlowFormSheet({
   /** 있으면 수정, 없으면 추가 */
   item?: CashFlowItem;
   monthlyBudgetId: string;
+  /** 현재 예산 월 이후의 시트 */
+  canRepeat: boolean;
   open: boolean;
   onClose: () => void;
   /** 수정 모드 전용: 확인을 받은 뒤 호출할 삭제 처리 */
-  onDelete?: (item: CashFlowItem) => Promise<void> | void;
+  onDelete?: (item: CashFlowItem, scope?: RepeatScope) => Promise<void> | void;
 }) {
   const isEdit = !!item;
   const isSalary = !!item?.salaryLabel;
@@ -72,7 +79,13 @@ export default function CashFlowFormSheet({
   const { openToast } = useToast();
   const [title, setTitle] = useState(item?.title ?? "");
   const [amount, setAmount] = useState(item ? String(item.amount) : "");
-  const [step, setStep] = useState<"form" | "icon">("form");
+  const [step, setStep] = useState<"form" | "icon" | "scope">("form");
+  const [repeat, setRepeat] = useState(!!item?.repeating);
+  const [scope, setScope] = useState<RepeatScope>("this");
+  /** 범위를 묻는 이유 */
+  const [scopeFor, setScopeFor] = useState<"save" | "delete">("save");
+
+  const showRepeat = canRepeat && !!type && type !== "INCOME" && !isSalary && !item?.fromSubscription;
 
   const PreviewIcon = CASHFLOW_ICONS[chosenIconKey(icon) ?? autoIconKey(title, type ?? "EXPENSE")].icon;
 
@@ -92,6 +105,8 @@ export default function CashFlowFormSheet({
     setIcon(initialIcon);
     setTitle(item?.title ?? "");
     setAmount(item ? String(item.amount) : "");
+    setRepeat(!!item?.repeating);
+    setScope("this");
   }
 
   function handleClose() {
@@ -105,20 +120,39 @@ export default function CashFlowFormSheet({
     setCategory(getDefaultCategory(section));
   }
 
+  function askScope(reason: "save" | "delete") {
+    setScopeFor(reason);
+    setScope("this");
+    setStep("scope");
+  }
+
   function handleSubmit() {
     if (!valid || !type) return;
+    const changed =
+      !!item &&
+      (type !== initialSection ||
+        category !== initialCategory(item, initialSection) ||
+        icon !== initialIcon ||
+        title.trim() !== item.title ||
+        parsedAmount !== item.amount);
+    const stopping = showRepeat && !repeat;
+    if (step === "form" && item?.repeating && changed && !stopping && type !== "INCOME") {
+      askScope("save");
+      return;
+    }
     const base = {
       type,
       category: sectionHasCategories(type) ? category : null,
       emoji: icon,
       title: title.trim(),
       amount: parsedAmount,
+      repeat: showRepeat ? repeat : undefined,
     };
     startTransition(async () => {
       const data: AddCashFlowData = { ...base, monthlyBudgetId };
       const ok = await runAction(
         openToast,
-        () => (item ? updateCashFlow(item.id, base) : addCashFlow(data)),
+        () => (item ? updateCashFlow(item.id, step === "scope" ? { ...base, scope } : base) : addCashFlow(data)),
         "저장했어요",
       );
       if (!ok) return;
@@ -133,10 +167,12 @@ export default function CashFlowFormSheet({
       onClose={handleClose}
       hasTextField
       header={
-        step === "icon" ? (
+        step !== "form" ? (
           <div className="flex items-center gap-1">
             <IconButton aria-label="뒤로가기" icon={ChevronLeft} variant="clear" iconSize={24} onClick={() => setStep("form")} />
-            <BottomSheet.Header>아이콘 선택</BottomSheet.Header>
+            <BottomSheet.Header>
+              {step === "icon" ? "아이콘 선택" : scopeFor === "save" ? "어디까지 바꿀까요?" : "어디까지 삭제할까요?"}
+            </BottomSheet.Header>
           </div>
         ) : (
           <BottomSheet.Header>{isEdit ? "내역 수정" : "새 내역 추가"}</BottomSheet.Header>
@@ -155,13 +191,23 @@ export default function CashFlowFormSheet({
                   variant="clear"
                   disabled={pending}
                   style={{ color: "var(--tk-negative)" }}
-                  onClick={() => onDelete(item)}
+                  onClick={() => (item.repeating ? askScope("delete") : onDelete(item))}
                 >
                   내역 삭제
                 </TextButton>
               </div>
             )}
           </div>
+        ) : step === "scope" ? (
+          scopeFor === "save" ? (
+            <BottomSheet.CTA loading={pending} onClick={handleSubmit}>
+              저장
+            </BottomSheet.CTA>
+          ) : (
+            <BottomSheet.CTA color="danger" onClick={() => item && onDelete?.(item, scope)}>
+              삭제
+            </BottomSheet.CTA>
+          )
         ) : undefined
       }
     >
@@ -175,6 +221,20 @@ export default function CashFlowFormSheet({
             setStep("form");
           }}
         />
+      ) : step === "scope" ? (
+        <div className="flex flex-col gap-3 pb-1 pt-2">
+          <SegmentedControl size="large" alignment="fixed" value={scope} onChange={(v) => setScope(v as RepeatScope)} aria-label="적용 범위">
+            <SegmentedControl.Item value="this">이번 달만</SegmentedControl.Item>
+            <SegmentedControl.Item value="forward">앞으로 계속</SegmentedControl.Item>
+          </SegmentedControl>
+          <p className="t7 px-1 text-fg-tertiary">
+            {scope === "this"
+              ? "다른 달은 그대로예요."
+              : scopeFor === "save"
+                ? "이후 달은 집행 전이고 따로 고치지 않은 항목만 바뀌어요."
+                : "반복을 멈추고 이후 달의 집행 전 항목도 지워요."}
+          </p>
+        </div>
       ) : (
         <div className="flex flex-col gap-4 pb-1 pt-2">
           {!isSalary && (
@@ -224,6 +284,15 @@ export default function CashFlowFormSheet({
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
+          {showRepeat && (
+            <ListRow
+              border="none"
+              horizontalPadding="small"
+              className="rounded-control bg-divider"
+              contents={<span className="t5 font-medium text-fg-tertiary">매달 반복</span>}
+              right={<Switch aria-label="매달 반복" checked={repeat} onCheckedChange={setRepeat} />}
+            />
+          )}
         </div>
       )}
     </BottomSheet>

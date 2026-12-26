@@ -1,47 +1,135 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { importPreviousMonthItems } from "@/app/actions/budget";
-import { Button, useDialog, useToast } from "@/components/ui";
 import { Download } from "lucide-react";
+import { importPreviousMonthItems } from "@/app/actions/budget";
+import { BottomSheet, Button, Checkbox, ListRow, TextButton, useToast } from "@/components/ui";
+import type { ImportCandidate } from "@/lib/auto-entries";
+import { getCategoryLabel, SECTION_LABELS } from "@/lib/cashflow-categories";
+import { formatWon } from "@/lib/format-money";
+import { runAction } from "@/lib/run-action";
+import CashFlowIcon from "./CashFlowIcon";
 
 interface ImportPreviousMonthButtonProps {
   currentMonth: string;
+  candidates: ImportCandidate[];
 }
 
-export function ImportPreviousMonthButton({ currentMonth }: ImportPreviousMonthButtonProps) {
+export function ImportPreviousMonthButton({ currentMonth, candidates }: ImportPreviousMonthButtonProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const { openConfirm } = useDialog();
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const { openToast } = useToast();
+  const count = candidates.filter((c) => selected.has(c.id)).length;
 
-  async function handleImport() {
-    const ok = await openConfirm({
-      title: "지난달의 지출·저축·투자 항목을 이번 달로 불러올까요?",
-      description: "이미 있는 항목(같은 분류·내역)은 건너뛰고, 기존 항목은 삭제되지 않습니다.",
-      confirmButton: "불러오기",
-      cancelButton: "취소",
+  function setChecked(ids: string[], checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
     });
-    if (!ok) return;
+  }
+
+  function handleOpen() {
+    setSelected(new Set());
+    setOpen(true);
+  }
+
+  function handleImport() {
     startTransition(async () => {
-      const result = await importPreviousMonthItems(currentMonth);
-      openToast(
-        result.noSource
-          ? "지난달에 불러올 지출·저축·투자 항목이 없습니다."
-          : `${result.added}건 추가, ${result.skipped}건 건너뜀`,
-        { type: "bottom" },
+      const ok = await runAction(
+        openToast,
+        () => importPreviousMonthItems(currentMonth, Array.from(selected)),
+        (result) => `${result.added}개 가져왔어요`,
       );
+      if (!ok) return;
+      setOpen(false);
       router.refresh();
     });
   }
 
   return (
     <div className="min-w-0">
-      <Button size="medium" color="light" variant="fill" display="inline" loading={isPending} onClick={handleImport}>
+      <Button size="medium" color="light" variant="fill" display="inline" onClick={handleOpen}>
         <Download className="h-4 w-4" aria-hidden />
-        지난달 전체 불러오기
+        지난달에서 가져오기
       </Button>
+      <BottomSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        header={<BottomSheet.Header>지난달에서 가져오기</BottomSheet.Header>}
+        cta={
+          candidates.length > 0 ? (
+            <BottomSheet.CTA loading={isPending} disabled={count === 0} onClick={handleImport}>
+              {count}개 가져오기
+            </BottomSheet.CTA>
+          ) : undefined
+        }
+      >
+        {candidates.length === 0 ? (
+          <p className="t6 py-6 text-center text-fg-tertiary">가져올 항목이 없어요.</p>
+        ) : (
+          (["EXPENSE", "SAVING"] as const).map((section) => {
+            const items = candidates.filter((c) => c.type === section);
+            if (items.length === 0) return null;
+            const allChecked = items.every((c) => selected.has(c.id));
+            return (
+              <div key={section} className="pb-2 pt-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="t6 font-bold text-foreground">{SECTION_LABELS[section]}</h3>
+                  <TextButton
+                    size="small"
+                    variant="clear"
+                    onClick={() => setChecked(items.map((c) => c.id), !allChecked)}
+                  >
+                    {allChecked ? "전체 해제" : "전체 선택"}
+                  </TextButton>
+                </div>
+                <div className="-mx-6">
+                  {items.map((item) => (
+                    <ListRow
+                      key={item.id}
+                      withTouchEffect
+                      border="none"
+                      verticalPadding="medium"
+                      onClick={() => setChecked([item.id], !selected.has(item.id))}
+                      left={<CashFlowIcon stored={item.emoji} title={item.title} type={item.type} />}
+                      contents={
+                        <ListRow.Texts
+                          type="2RowTypeA"
+                          className="min-w-0"
+                          top={item.title}
+                          bottom={
+                            <span className="numeric">
+                              {[getCategoryLabel(item.type, item.category), formatWon(item.amount)]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          }
+                        />
+                      }
+                      right={
+                        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                          <Checkbox.Circle
+                            checked={selected.has(item.id)}
+                            onCheckedChange={(checked) => setChecked([item.id], checked)}
+                            aria-label={`가져오기: ${item.title}`}
+                          />
+                        </span>
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </BottomSheet>
     </div>
   );
 }

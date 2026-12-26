@@ -23,10 +23,7 @@ import {
 import { SortControl, useSortState, type SortOption } from "@/components/SortControl";
 import { daysUntilBilling, formatBillingCountdown } from "@/lib/subscription-billing";
 import SubscriptionFormSheet from "./SubscriptionFormSheet";
-import {
-  toggleSubscriptionActive,
-  addAllSubscriptionsToBudget,
-} from "@/app/actions/subscription";
+import { toggleSubscriptionActive } from "@/app/actions/subscription";
 import { cn } from "@/lib/utils";
 import { runAction } from "@/lib/run-action";
 import { formatWon } from "@/lib/format-money";
@@ -82,20 +79,8 @@ export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, t
   const [adding, setAdding] = useState(false);
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [reflectedIds, setReflectedIds] = useState<Set<string>>(new Set());
-  const [isPendingAll, startAllTransition] = useTransition();
-  const { openToast } = useToast();
   const [sort, setSort] = useSortState("alpha-bank:subscription-sort", SORT_OPTIONS);
   const sorted = sortSubscriptions(subscriptions, sort);
-
-  function handleAddAllToBudget() {
-    startAllTransition(async () => {
-      await runAction(openToast, () => addAllSubscriptionsToBudget(currentBudgetMonth), (result) =>
-        result.added > 0
-          ? `${result.added}개 구독이 예산에 반영되었습니다.${result.skipped > 0 ? ` (${result.skipped}개는 이미 반영됨)` : ""}`
-          : "반영할 구독이 없습니다. (이미 모두 반영되어 있거나 활성 구독이 없습니다)",
-      );
-    });
-  }
 
   return (
     <div className="px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
@@ -123,7 +108,7 @@ export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, t
       <SubscriptionFormSheet open={adding} onClose={() => setAdding(false)} />
 
       {/* 총 구독료 */}
-      <div className="flex flex-col gap-4 rounded-card bg-card p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div className="rounded-card bg-card p-5 sm:p-6">
         <div className="min-w-0">
           <p className="t7 text-fg-tertiary">월 총 구독료</p>
           <p className="t2 sm:t1 numeric mt-1 font-bold text-foreground">{formatWon(totalMonthly)}</p>
@@ -131,9 +116,6 @@ export default function SubscriptionBoard({ subscriptions, currentBudgetMonth, t
             활성 구독 {subscriptions.filter((s) => s.isActive).length}건
           </p>
         </div>
-        <Button size="medium" color="light" variant="weak" loading={isPendingAll} onClick={handleAddAllToBudget}>
-          전체 예산 반영
-        </Button>
       </div>
 
       {subscriptions.length > 0 && <SortControl value={sort} options={SORT_OPTIONS} onChange={setSort} />}

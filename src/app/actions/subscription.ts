@@ -1,17 +1,55 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma, Subscription } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { getOrCreateMonthlyBudget } from "./budget";
 import { EXPENSE_CATEGORY } from "@/lib/cashflow-categories";
 import { ActionError, guard } from "@/lib/action-guard";
+import { getBudgetRule } from "./settings";
+import { getCurrentBudgetMonth } from "@/lib/budget-period";
+import { addAutoEntries, syncSubscriptionEntries } from "@/lib/auto-entries";
 
 function assertBillingDay(day: number): number | null {
   if (!Number.isFinite(day)) return null;
   const d = Math.floor(day);
   if (d < 1 || d > 31) return null;
   return d;
+}
+
+const NOT_FOUND = "구독을 찾을 수 없어요. 새로고침해 주세요.";
+
+/**
+ * 구독을 바꾸거나 지운다. 지난 달은 바꾸기 전 값으로 먼저 채우고, 이후의 연결 항목을 맞춘다.
+ * `change` 가 null 이면 삭제.
+ */
+async function changeSubscription(
+  id: string,
+  change: ((before: Subscription) => Prisma.SubscriptionUpdateInput) | null
+) {
+  const userId = await getCurrentUserId();
+  const before = await prisma.subscription.findFirst({ where: { id, userId } });
+  if (!before) throw new ActionError(NOT_FOUND);
+
+  const rule = await getBudgetRule();
+  const currentMonth = getCurrentBudgetMonth(rule);
+  await addAutoEntries(userId, currentMonth, rule);
+
+  let after: Subscription | null = null;
+  if (change) {
+    after = await prisma.subscription.update({
+      where: { id },
+      data: { ...change(before), autoFromMonth: currentMonth },
+    });
+  } else {
+    await prisma.subscription.delete({ where: { id } });
+  }
+  await syncSubscriptionEntries(userId, before, after, rule);
+
+  revalidatePath("/subscription", "page");
+  revalidatePath("/budget", "page");
+  revalidatePath("/", "page");
 }
 
 export interface AddSubscriptionData {
@@ -50,11 +88,8 @@ export interface UpdateSubscriptionData {
   category?: string;
 }
 
-const NOT_FOUND = "구독을 찾을 수 없어요. 새로고침해 주세요.";
-
 export async function updateSubscription(id: string, data: UpdateSubscriptionData) {
   return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
-    const userId = await getCurrentUserId();
     const updateData: Record<string, unknown> = {};
 
     if (data.name !== undefined) {
@@ -75,42 +110,24 @@ export async function updateSubscription(id: string, data: UpdateSubscriptionDat
       updateData.category = data.category;
     }
 
-    const { count } = await prisma.subscription.updateMany({ where: { id, userId }, data: updateData });
-    if (count === 0) throw new ActionError(NOT_FOUND);
-    revalidatePath("/subscription", "page");
-    revalidatePath("/", "page");
+    await changeSubscription(id, () => updateData);
   });
 }
 
 export async function deleteSubscription(id: string) {
   return guard("삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
-    const userId = await getCurrentUserId();
-    const { count } = await prisma.subscription.deleteMany({ where: { id, userId } });
-    if (count === 0) throw new ActionError(NOT_FOUND);
-    revalidatePath("/subscription", "page");
-    revalidatePath("/", "page");
+    await changeSubscription(id, null);
   });
 }
 
 export async function toggleSubscriptionActive(id: string) {
   return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
-    const userId = await getCurrentUserId();
-    const sub = await prisma.subscription.findFirst({
-      where: { id, userId },
-      select: { isActive: true },
-    });
-    if (!sub) throw new ActionError(NOT_FOUND);
-    await prisma.subscription.updateMany({
-      where: { id, userId },
-      data: { isActive: !sub.isActive },
-    });
-    revalidatePath("/subscription", "page");
-    revalidatePath("/", "page");
+    await changeSubscription(id, (before) => ({ isActive: !before.isActive }));
   });
 }
 
 /**
- * 구독 하나를 현재월 예산의 고정지출(EXPENSE / FIXED)로 추가합니다.
+ * 구독 하나를 현재월 예산의 고정지출(EXPENSE / FIXED)로 추가합니다. 항목은 구독 ID로 연결합니다.
  */
 export async function addSubscriptionToBudget(
   subscriptionId: string,
@@ -123,71 +140,35 @@ export async function addSubscriptionToBudget(
     });
     if (!sub) throw new ActionError(NOT_FOUND);
 
+    // 자동 입력을 먼저 해야 같은 결제가 두 번 들어가지 않는다
+    await addAutoEntries(userId, month, await getBudgetRule());
     const budget = await getOrCreateMonthlyBudget(month, userId);
 
     const existing = budget.transactions.find(
-      (t) => t.type === "EXPENSE" && t.category === EXPENSE_CATEGORY.FIXED && t.title === sub.name
+      (t) =>
+        t.subscriptionId === sub.id ||
+        (t.type === "EXPENSE" && t.category === EXPENSE_CATEGORY.FIXED && t.title === sub.name)
     );
     if (existing) return { alreadyExists: true };
 
-    await prisma.cashFlow.create({
-      data: {
-        type: "EXPENSE",
-        category: EXPENSE_CATEGORY.FIXED,
-        title: sub.name,
-        amount: sub.amount,
-        isCompleted: false,
-        monthlyBudgetId: budget.id,
-      },
-    });
+    const entry = { sourceId: sub.id, budgetMonth: month };
+    await prisma.$transaction([
+      prisma.autoEntry.upsert({ where: { sourceId_budgetMonth: entry }, create: entry, update: {} }),
+      prisma.cashFlow.create({
+        data: {
+          type: "EXPENSE",
+          category: EXPENSE_CATEGORY.FIXED,
+          title: sub.name,
+          amount: sub.amount,
+          isCompleted: false,
+          monthlyBudgetId: budget.id,
+          subscriptionId: sub.id,
+        },
+      }),
+    ]);
 
     revalidatePath("/subscription", "page");
     revalidatePath("/budget", "page");
     return { alreadyExists: false };
-  });
-}
-
-/**
- * 활성 구독 전체를 현재월 예산에 일괄 반영합니다.
- */
-export async function addAllSubscriptionsToBudget(
-  month: string
-) {
-  return guard("예산에 반영하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
-    const userId = await getCurrentUserId();
-    const [activeSubs, budget] = await Promise.all([
-      prisma.subscription.findMany({ where: { userId, isActive: true } }),
-      getOrCreateMonthlyBudget(month, userId),
-    ]);
-
-    const existingTitles = new Set(
-      budget.transactions
-        .filter((t) => t.type === "EXPENSE" && t.category === EXPENSE_CATEGORY.FIXED)
-        .map((t) => t.title)
-    );
-
-    const toAdd = activeSubs.filter((s) => !existingTitles.has(s.name));
-    const skipped = activeSubs.length - toAdd.length;
-
-    if (toAdd.length > 0) {
-      await prisma.$transaction(
-        toAdd.map((s) =>
-          prisma.cashFlow.create({
-            data: {
-              type: "EXPENSE",
-              category: EXPENSE_CATEGORY.FIXED,
-              title: s.name,
-              amount: s.amount,
-              isCompleted: false,
-              monthlyBudgetId: budget.id,
-            },
-          })
-        )
-      );
-    }
-
-    revalidatePath("/subscription", "page");
-    revalidatePath("/budget", "page");
-    return { added: toAdd.length, skipped };
   });
 }

@@ -15,6 +15,7 @@ import { getNextPayday } from "@/lib/payday";
 import { getCurrentBudgetMonth, shiftMonth } from "@/lib/budget-period";
 import BudgetMonthLabel from "@/components/BudgetMonthLabel";
 import { addMonthlySalaries } from "@/lib/monthly-salary";
+import { addAutoEntries } from "@/lib/auto-entries";
 import { isMonthlyWorkplace } from "@/lib/workplace-type";
 import { paydayCardWorkplaces } from "@/lib/payday-card";
 
@@ -44,8 +45,9 @@ export default async function DashboardPage() {
   const budgetRule = await getBudgetRule();
   const currentBudgetMonth = getCurrentBudgetMonth(budgetRule);
   const past6Months = getPast6Months(currentBudgetMonth);
-  // 아래 조회에 포함되도록 월급부터 넣는다
+  // 아래 조회에 포함되도록 자동 입력부터 한다
   await addMonthlySalaries(userId, currentBudgetMonth, budgetRule);
+  await addAutoEntries(userId, currentBudgetMonth, budgetRule);
 
   const [monthlyBudgets, workNet, currentBudget] = await Promise.all([
     // 최근 6개월 예산 (막대그래프)

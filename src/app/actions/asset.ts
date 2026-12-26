@@ -41,8 +41,16 @@ export async function addAccount(data: AddAccountData) {
 export async function updateAccount(id: string, data: AddAccountData) {
   return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
     const userId = await getCurrentUserId();
-    const { count } = await prisma.account.updateMany({ where: { id, userId }, data: accountData(data) });
-    if (count === 0) throw new ActionError("계좌를 찾을 수 없어요. 새로고침해 주세요.");
+    const fields = accountData(data);
+    const account = await prisma.account.findFirst({ where: { id, userId } });
+    if (!account) throw new ActionError("계좌를 찾을 수 없어요. 새로고침해 주세요.");
+    // 종류를 바꾸면 새 종류의 맨 아래로 보낸다
+    let sortOrder = account.sortOrder;
+    if (account.type !== fields.type) {
+      const last = await prisma.account.aggregate({ where: { userId, type: fields.type }, _max: { sortOrder: true } });
+      sortOrder = (last._max.sortOrder ?? -1) + 1;
+    }
+    await prisma.account.update({ where: { id }, data: { ...fields, sortOrder } });
     revalidatePath("/asset");
     revalidatePath("/");
   });
