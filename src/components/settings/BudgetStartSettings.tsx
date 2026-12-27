@@ -83,7 +83,6 @@ export default function BudgetStartSettings({ budgetRule }: { budgetRule: Budget
     <SettingsSection
       title="예산 기준일"
       note="예산이 시작되는 날이에요. 고른 달부터 바뀌고, 지난 예산은 그대로예요."
-      noteFlush
     >
       <ListRow
         withTouchEffect

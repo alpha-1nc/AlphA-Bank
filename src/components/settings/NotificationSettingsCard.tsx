@@ -10,6 +10,7 @@ import {
   updateNotificationSettings,
   type NotificationSettingsInput,
 } from "@/app/actions/push";
+import { disablePush } from "@/lib/disable-push";
 import { urlBase64ToUint8Array } from "@/lib/vapid-key";
 import SettingsSection, { SettingsIconBox } from "@/components/settings/SettingsSection";
 
@@ -158,12 +159,8 @@ export default function NotificationSettingsCard({
     setBusy("disable");
     try {
       const reg = await getRegistration();
-      const sub = await reg?.pushManager.getSubscription();
-      if (sub) {
-        const endpoint = sub.endpoint;
-        await sub.unsubscribe();
-        await removePushSubscription(endpoint);
-      }
+      if (!reg) throw new Error("서비스 워커를 찾지 못했어요");
+      await disablePush(await reg.pushManager.getSubscription(), removePushSubscription);
       setState("off");
       openToast("이 기기에서 알림을 껐어요", { type: "bottom" });
     } catch (e) {
