@@ -3,8 +3,6 @@
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Reorder, useDragControls } from "motion/react";
 import {
-  Pencil,
-  Trash2,
   Landmark,
   Banknote,
   PiggyBank,
@@ -92,6 +90,8 @@ function AccountFormSheet({
   const [description, setDescription] = useState(account?.description ?? "");
 
   const { openToast } = useToast();
+  const { openConfirm } = useDialog();
+  const [deleting, startDelete] = useTransition();
   const bankOptions = getBanksByType(type);
   const [step, setStep] = useState<"form" | "bank">("form");
 
@@ -130,6 +130,15 @@ function AccountFormSheet({
     });
   }
 
+  async function handleDelete() {
+    if (!account) return;
+    const ok = await openConfirm({ title: "이 계좌를 삭제할까요?", ...DELETE_CONFIRM_BUTTONS });
+    if (!ok) return;
+    startDelete(async () => {
+      if (await runAction(openToast, () => deleteAccount(account.id), "삭제했어요")) onClose();
+    });
+  }
+
   return (
     <BottomSheet
       open={open}
@@ -147,9 +156,24 @@ function AccountFormSheet({
       }
       cta={
         step === "form" ? (
-          <BottomSheet.CTA loading={pending} disabled={!name.trim() || !bankName.trim()} onClick={handleSubmit}>
-            저장
-          </BottomSheet.CTA>
+          <div className="flex flex-col gap-3">
+            <BottomSheet.CTA loading={pending} disabled={!name.trim() || !bankName.trim()} onClick={handleSubmit}>
+              저장
+            </BottomSheet.CTA>
+            {isEdit && (
+              <div className="flex justify-center">
+                <TextButton
+                  size="small"
+                  variant="clear"
+                  disabled={deleting}
+                  style={{ color: "var(--tk-negative)" }}
+                  onClick={handleDelete}
+                >
+                  계좌 삭제
+                </TextButton>
+              </div>
+            )}
+          </div>
         ) : undefined
       }
     >
@@ -295,9 +319,7 @@ function ReorderableAccountRow({
 
 function AccountRow({ account, last }: { account: Account; last: boolean }) {
   const [editing, setEditing] = useState(false);
-  const [pending, startTransition] = useTransition();
   const { openToast } = useToast();
-  const { openConfirm } = useDialog();
 
   async function handleCopy() {
     if (!account.accountNumber) return;
@@ -309,36 +331,22 @@ function AccountRow({ account, last }: { account: Account; last: boolean }) {
     }
   }
 
-  async function handleDelete() {
-    const ok = await openConfirm({ title: "이 계좌를 삭제할까요?", ...DELETE_CONFIRM_BUTTONS });
-    if (!ok) return;
-    startTransition(async () => {
-      await runAction(openToast, () => deleteAccount(account.id), "삭제했어요");
-    });
-  }
-
   return (
     <>
       <ListRow
+        withTouchEffect
         border={last ? "none" : "indented"}
         verticalPadding="medium"
+        onClick={() => setEditing(true)}
         left={accountLeft(account)}
         contents={accountContents(account)}
         right={
-          <>
-            {account.accountNumber && (
+          account.accountNumber ? (
+            // 복사 버튼의 클릭·키 입력이 줄(수정 시트 열기)로 번지지 않게 한다
+            <span className="flex" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <IconButton aria-label="계좌번호 복사" icon={Copy} variant="clear" iconSize={20} onClick={handleCopy} />
-            )}
-            <IconButton aria-label="계좌 수정" icon={Pencil} variant="clear" iconSize={20} onClick={() => setEditing(true)} />
-            <IconButton
-              aria-label="삭제"
-              icon={Trash2}
-              variant="clear"
-              iconSize={20}
-              disabled={pending}
-              onClick={handleDelete}
-            />
-          </>
+            </span>
+          ) : undefined
         }
       />
       <AccountFormSheet account={account} open={editing} onClose={() => setEditing(false)} />
