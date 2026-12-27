@@ -338,8 +338,10 @@ describe("지난달에서 가져오기", () => {
     expect(candidates.map((c) => c.title)).toEqual(["식비", "적금"]);
 
     const res = await importPreviousMonthItems("2027-03", [candidates[0].id, "없는 id"]);
-    expect(res).toEqual({ success: true, data: { added: 1 } });
     const march = (await lines()).filter((l) => l.month === "2027-03");
+    // 새로 들어온 항목의 id 만 돌려준다 (반짝임 대상)
+    const added = march.find((l) => l.title === "식비")!;
+    expect(res).toEqual({ success: true, data: { added: 1, ids: [added.id] } });
     expect(march.map((l) => l.title)).toEqual(["있음", "식비"]);
     expect(march[1].isCompleted).toBe(false);
   });

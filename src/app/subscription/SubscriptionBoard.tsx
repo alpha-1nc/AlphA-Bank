@@ -114,12 +114,13 @@ export default function SubscriptionBoard({ subscriptions, accounts, totalMonthl
       ) : (
         <div className="overflow-hidden rounded-card bg-card">
           {sorted.map((sub, i) => (
-            <SubscriptionRow
-              key={sub.id}
-              subscription={sub}
-              last={i === sorted.length - 1}
-              onEdit={() => setEditTarget(sub)}
-            />
+            <div key={sub.id} data-item-id={sub.id}>
+              <SubscriptionRow
+                subscription={sub}
+                last={i === sorted.length - 1}
+                onEdit={() => setEditTarget(sub)}
+              />
+            </div>
           ))}
         </div>
       )}

@@ -10,6 +10,7 @@ import type { ImportCandidate } from "@/lib/auto-entries";
 import { getCategoryLabel, SECTION_LABELS } from "@/lib/cashflow-categories";
 import { formatWon } from "@/lib/format-money";
 import { runAction } from "@/lib/run-action";
+import { shineNewItems } from "@/components/shine-new-items";
 import CashFlowIcon from "./CashFlowIcon";
 
 interface ImportPreviousMonthButtonProps {
@@ -46,7 +47,10 @@ export function ImportPreviousMonthButton({ currentMonth, candidates }: ImportPr
       const ok = await runAction(
         openToast,
         () => importPreviousMonthItems(currentMonth, Array.from(selected)),
-        (result) => `${result.added}개 가져왔어요`,
+        (result) => {
+          shineNewItems(result.ids);
+          return `${result.added}개 가져왔어요`;
+        },
       );
       if (!ok) return;
       setOpen(false);

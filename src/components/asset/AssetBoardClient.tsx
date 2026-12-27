@@ -33,6 +33,7 @@ import { ACCOUNT_TYPES, type AccountType } from "@/lib/asset-constants";
 import { getBanksByType, getBankLogoPath } from "@/lib/bank-constants";
 import BankLogo from "@/components/BankLogo";
 import { runAction } from "@/lib/run-action";
+import { shineNewItems } from "@/components/shine-new-items";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -126,12 +127,19 @@ function AccountFormSheet({
 
     startTransition(async () => {
       const data = { name, type, bankName, accountNumber, description };
-      const ok = await runAction(
+      let addedId: string | null = null;
+      const ok = await runAction<unknown>(
         openToast,
-        () => (account ? updateAccount(account.id, data) : addAccount(data)),
+        async () => {
+          if (account) return updateAccount(account.id, data);
+          const result = await addAccount(data);
+          if (result.success) addedId = result.data.id;
+          return result;
+        },
         "저장했어요",
       );
       if (!ok) return;
+      if (addedId) shineNewItems([addedId]);
       if (!account) resetToInitial();
       onClose();
     });
@@ -354,22 +362,24 @@ function AccountRow({ account, last }: { account: Account; last: boolean }) {
 
   return (
     <>
-      <ListRow
-        withTouchEffect
-        border={last ? "none" : "indented"}
-        verticalPadding="medium"
-        onClick={() => setEditing(true)}
-        left={accountLeft(account)}
-        contents={accountContents(account)}
-        right={
-          account.accountNumber ? (
-            // 복사 버튼의 클릭·키 입력이 줄(수정 시트 열기)로 번지지 않게 한다
-            <span className="flex" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-              <IconButton aria-label="계좌번호 복사" icon={Copy} variant="clear" iconSize={20} onClick={handleCopy} />
-            </span>
-          ) : undefined
-        }
-      />
+      <div data-item-id={account.id}>
+        <ListRow
+          withTouchEffect
+          border={last ? "none" : "indented"}
+          verticalPadding="medium"
+          onClick={() => setEditing(true)}
+          left={accountLeft(account)}
+          contents={accountContents(account)}
+          right={
+            account.accountNumber ? (
+              // 복사 버튼의 클릭·키 입력이 줄(수정 시트 열기)로 번지지 않게 한다
+              <span className="flex" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                <IconButton aria-label="계좌번호 복사" icon={Copy} variant="clear" iconSize={20} onClick={handleCopy} />
+              </span>
+            ) : undefined
+          }
+        />
+      </div>
       <AccountFormSheet account={account} open={editing} onClose={() => setEditing(false)} />
     </>
   );

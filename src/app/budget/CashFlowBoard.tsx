@@ -212,15 +212,16 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
             ) : (
               <div className="overflow-hidden rounded-card bg-card">
                 {items.map((item, i) => (
-                  <CashFlowRow
-                    key={item.id}
-                    item={item}
-                    section={groupType}
-                    last={i === items.length - 1}
-                    pending={togglePending}
-                    onEdit={() => handleEdit(item)}
-                    onToggle={() => handleToggle(item)}
-                  />
+                  <div key={item.id} data-item-id={item.id}>
+                    <CashFlowRow
+                      item={item}
+                      section={groupType}
+                      last={i === items.length - 1}
+                      pending={togglePending}
+                      onEdit={() => handleEdit(item)}
+                      onToggle={() => handleToggle(item)}
+                    />
+                  </div>
                 ))}
               </div>
             )}

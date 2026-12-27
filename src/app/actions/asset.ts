@@ -32,9 +32,12 @@ export async function addAccount(data: AddAccountData) {
     const userId = await getCurrentUserId();
     const fields = accountData(data);
     const last = await prisma.account.aggregate({ where: { userId, type: fields.type }, _max: { sortOrder: true } });
-    await prisma.account.create({ data: { userId, ...fields, sortOrder: (last._max.sortOrder ?? -1) + 1 } });
+    const { id } = await prisma.account.create({
+      data: { userId, ...fields, sortOrder: (last._max.sortOrder ?? -1) + 1 },
+    });
     revalidatePath("/asset");
     revalidatePath("/");
+    return { id };
   });
 }
 

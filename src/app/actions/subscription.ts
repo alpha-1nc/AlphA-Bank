@@ -69,7 +69,7 @@ export async function addSubscription(data: AddSubscriptionData) {
     const billingDay = assertBillingDay(data.billingDay);
     if (billingDay === null) throw new ActionError("결제일은 1~31 사이로 입력해 주세요.");
 
-    await prisma.subscription.create({
+    const { id } = await prisma.subscription.create({
       data: {
         userId,
         name: data.name.trim(),
@@ -81,6 +81,7 @@ export async function addSubscription(data: AddSubscriptionData) {
     });
     revalidatePath("/subscription", "page");
     revalidatePath("/", "page");
+    return { id };
   });
 }
 

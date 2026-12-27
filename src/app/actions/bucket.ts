@@ -16,7 +16,7 @@ export async function addBucket(data: AddBucketData) {
   return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
     const userId = await getCurrentUserId();
     if (!data.title.trim()) throw new ActionError("제목을 입력해 주세요.");
-    await prisma.bucketList.create({
+    const { id } = await prisma.bucketList.create({
       data: {
         userId,
         title: data.title.trim(),
@@ -27,6 +27,7 @@ export async function addBucket(data: AddBucketData) {
     });
     revalidatePath("/bucket");
     revalidatePath("/");
+    return { id };
   });
 }
 

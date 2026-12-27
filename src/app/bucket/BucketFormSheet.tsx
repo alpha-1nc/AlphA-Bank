@@ -14,6 +14,7 @@ import { addBucket, updateBucket, deleteBucket } from "@/app/actions/bucket";
 import { compressImageForUpload } from "@/lib/compress-image";
 import { bucketFormValues, editedCurrentAmount } from "@/lib/bucket-form";
 import { runAction } from "@/lib/run-action";
+import { shineNewItems } from "@/components/shine-new-items";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import type { BucketItem } from "./BucketBoard";
 
@@ -104,15 +105,21 @@ export default function BucketFormSheet({
           targetAmount: parsedTarget,
           imageUrl: finalImageUrl,
         };
-        const ok = await runAction(
+        let addedId: string | null = null;
+        const ok = await runAction<unknown>(
           openToast,
-          () =>
-            bucket
-              ? updateBucket(bucket.id, { ...input, currentAmount: editedCurrentAmount(initial.currentAmount, currentAmount) })
-              : addBucket(input),
+          async () => {
+            if (bucket) {
+              return updateBucket(bucket.id, { ...input, currentAmount: editedCurrentAmount(initial.currentAmount, currentAmount) });
+            }
+            const result = await addBucket(input);
+            if (result.success) addedId = result.data.id;
+            return result;
+          },
           "저장했어요",
         );
         if (!ok) return;
+        if (addedId) shineNewItems([addedId]);
         if (!bucket) resetToInitial();
         onClose();
       } catch {

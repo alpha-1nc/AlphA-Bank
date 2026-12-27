@@ -17,6 +17,7 @@ import {
 
 import { autoIconKey, CASHFLOW_ICONS, chosenIconKey } from "@/lib/cashflow-icons";
 import { runAction } from "@/lib/run-action";
+import { shineNewItems } from "@/components/shine-new-items";
 import IconPicker from "./IconPicker";
 import { GoalField, GoalList, type GoalOption } from "./GoalPicker";
 import { AccountField, AccountList } from "@/components/AccountPicker";
@@ -173,12 +174,19 @@ export default function CashFlowFormSheet({
     };
     startTransition(async () => {
       const data: AddCashFlowData = { ...base, monthlyBudgetId };
-      const ok = await runAction<{ goalSkipped: boolean } | void>(
+      let addedId: string | null = null;
+      const ok = await runAction<{ goalSkipped: boolean } | { id: string }>(
         openToast,
-        async () => (item ? updateCashFlow(item.id, step === "scope" ? { ...base, scope } : base) : addCashFlow(data)),
-        (result) => (result && result.goalSkipped ? "이미 집행한 저축은 목표에 더하지 않아요" : "저장했어요"),
+        async () => {
+          if (item) return updateCashFlow(item.id, step === "scope" ? { ...base, scope } : base);
+          const result = await addCashFlow(data);
+          if (result.success) addedId = result.data.id;
+          return result;
+        },
+        (result) => ("goalSkipped" in result && result.goalSkipped ? "이미 집행한 저축은 목표에 더하지 않아요" : "저장했어요"),
       );
       if (!ok) return;
+      if (addedId) shineNewItems([addedId]);
       if (!item) resetToInitial();
       onClose();
     });

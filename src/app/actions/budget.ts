@@ -79,13 +79,14 @@ export async function importPreviousMonthItems(currentMonth: string, ids: string
     if (!isValidMonth(currentMonth)) throw new ActionError("예산을 찾을 수 없어요. 새로고침해 주세요.");
     const budget = await getOrCreateMonthlyBudget(currentMonth, userId);
     const picked = (await getImportCandidates(userId, currentMonth)).filter((c) => ids.includes(c.id));
-    if (picked.length > 0) {
-      await prisma.cashFlow.createMany({
-        data: picked.map(({ id: _source, ...item }) => ({ ...item, monthlyBudgetId: budget.id })),
-      });
-    }
+    const created = picked.length
+      ? await prisma.cashFlow.createManyAndReturn({
+          data: picked.map(({ id: _source, ...item }) => ({ ...item, monthlyBudgetId: budget.id })),
+          select: { id: true },
+        })
+      : [];
     revalidateBudget();
-    return { added: picked.length };
+    return { added: created.length, ids: created.map((c) => c.id) };
   });
 }
 
@@ -274,7 +275,7 @@ export async function addCashFlow(data: AddCashFlowData) {
     if (data.repeat) await assertCanRepeat(normalized.type, budget.month);
     const accountId = normalized.type === "INCOME" ? null : await ownAccountId(userId, data.accountId);
     const bucketId = normalized.type === "SAVING" ? await ownBucketId(userId, data.bucketId) : null;
-    await prisma.$transaction(async (tx) => {
+    const id = await prisma.$transaction(async (tx) => {
       const item = await tx.cashFlow.create({
         data: {
           type: normalized.type,
@@ -288,8 +289,10 @@ export async function addCashFlow(data: AddCashFlowData) {
         },
       });
       if (data.repeat) await startRepeat(tx, userId, budget.month, item);
+      return item.id;
     });
     revalidateBudget();
+    return { id };
   });
 }
 

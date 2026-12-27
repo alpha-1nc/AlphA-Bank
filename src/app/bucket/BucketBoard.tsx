@@ -229,6 +229,7 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
   return (
     <>
       <motion.div
+        data-item-id={bucket.id}
         role="button"
         tabIndex={0}
         onClick={openEdit}

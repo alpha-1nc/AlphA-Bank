@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/subscription";
 import { SUBSCRIPTION_CATEGORIES } from "@/lib/subscription-constants";
 import { runAction } from "@/lib/run-action";
+import { shineNewItems } from "@/components/shine-new-items";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import { AccountField, AccountList } from "@/components/AccountPicker";
 import type { AccountOption } from "@/lib/account-options";
@@ -84,12 +85,19 @@ export default function SubscriptionFormSheet({
         category,
         accountId,
       };
-      const ok = await runAction(
+      let addedId: string | null = null;
+      const ok = await runAction<unknown>(
         openToast,
-        () => (subscription ? updateSubscription(subscription.id, data) : addSubscription(data)),
+        async () => {
+          if (subscription) return updateSubscription(subscription.id, data);
+          const result = await addSubscription(data);
+          if (result.success) addedId = result.data.id;
+          return result;
+        },
         "저장했어요",
       );
       if (!ok) return;
+      if (addedId) shineNewItems([addedId]);
       if (!subscription) resetToInitial();
       onClose();
     });

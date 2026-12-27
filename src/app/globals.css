@@ -365,6 +365,32 @@
   letter-spacing: -0.02em;
 }
 
+/* 새로 추가한 항목: 옅은 하늘색 빛이 왼쪽에서 오른쪽으로 한 번 지나간다 (shine-new-items.ts) */
+@media (prefers-reduced-motion: no-preference) {
+  [data-shine] {
+    position: relative;
+    --shine: color-mix(in srgb, var(--tk-accent) 20%, transparent);
+  }
+  .dark [data-shine] {
+    --shine: color-mix(in srgb, var(--tk-accent) 28%, transparent);
+  }
+  [data-shine]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    border-radius: inherit;
+    background: linear-gradient(100deg, transparent 40%, var(--shine) 50%, transparent 60%) no-repeat;
+    background-size: 300% 100%;
+    animation: new-item-shine 1.1s ease-in-out both;
+  }
+  @keyframes new-item-shine {
+    from { background-position: 100% 0; }
+    to { background-position: 0 0; }
+  }
+}
+
 /* 숫자 입력 스피너(위아래 화살표) 전역 제거 */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
