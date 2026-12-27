@@ -11,6 +11,7 @@ import {
   Vault,
   Copy,
   ChevronLeft,
+  ChevronRight,
   GripVertical,
 } from "lucide-react";
 import {
@@ -26,6 +27,7 @@ import {
   useDialog,
   useToast,
 } from "@/components/ui";
+import { useKeyboardOffset } from "@/components/ui/tds-bottom-sheet";
 import { addAccount, updateAccount, deleteAccount, reorderAccounts } from "@/app/actions/asset";
 import { ACCOUNT_TYPES, type AccountType } from "@/lib/asset-constants";
 import { getBanksByType, getBankLogoPath } from "@/lib/bank-constants";
@@ -71,6 +73,10 @@ function getTypeIcon(type: string): React.ElementType {
 
 // ─── Account Form Sheet (추가 / 수정 공용) ────────────────────────────────────
 
+/** 계좌 시트의 입력칸: 모바일은 44px 로 낮춘다. 입력 영역은 칸 높이 전체 */
+const FIELD =
+  "min-w-0 [&>div:first-child]:h-5 [&>div:last-child]:min-h-11 [&_input]:self-stretch md:[&>div:first-child]:h-[22px] md:[&>div:last-child]:min-h-[52px]";
+
 function AccountFormSheet({
   account,
   open,
@@ -94,6 +100,7 @@ function AccountFormSheet({
   const [deleting, startDelete] = useTransition();
   const bankOptions = getBanksByType(type);
   const [step, setStep] = useState<"form" | "bank">("form");
+  const keyboard = useKeyboardOffset(open);
 
   function resetToInitial() {
     setStep("form");
@@ -144,6 +151,10 @@ function AccountFormSheet({
       open={open}
       onClose={handleClose}
       hasTextField
+      // 키보드가 올라오면 남은 높이 안에서 스크롤되게 줄인다. 스크롤바는 보이지 않는다
+      maxHeight={keyboard > 0 ? window.innerHeight - 64 - keyboard : undefined}
+      className="[&_*::-webkit-scrollbar]:hidden [&_*]:[scrollbar-width:none]"
+      ctaContentGap={8}
       header={
         step === "bank" ? (
           <div className="flex items-center gap-1">
@@ -156,22 +167,21 @@ function AccountFormSheet({
       }
       cta={
         step === "form" ? (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
             <BottomSheet.CTA loading={pending} disabled={!name.trim() || !bankName.trim()} onClick={handleSubmit}>
               저장
             </BottomSheet.CTA>
             {isEdit && (
-              <div className="flex justify-center">
-                <TextButton
-                  size="small"
-                  variant="clear"
-                  disabled={deleting}
-                  style={{ color: "var(--tk-negative)" }}
-                  onClick={handleDelete}
-                >
-                  계좌 삭제
-                </TextButton>
-              </div>
+              <TextButton
+                size="small"
+                variant="clear"
+                className="min-h-11 w-full justify-center"
+                disabled={deleting}
+                style={{ color: "var(--tk-negative)" }}
+                onClick={handleDelete}
+              >
+                계좌 삭제
+              </TextButton>
             )}
           </div>
         ) : undefined
@@ -195,37 +205,47 @@ function AccountFormSheet({
           ))}
         </div>
       ) : (
-      <div className="flex flex-col gap-4 pb-1 pt-2">
-        <SegmentedControl size="large" alignment="fixed" value={type} onChange={handleTypeChange} aria-label="분류">
+      <div className="grid grid-cols-1 gap-2 pb-px pt-1 md:grid-cols-2 md:gap-x-3 md:gap-y-4">
+        <SegmentedControl
+          size="large"
+          alignment="fixed"
+          value={type}
+          onChange={handleTypeChange}
+          aria-label="분류"
+          // 보이는 모양은 그대로 두고 누르는 영역만 트랙 높이(44px)까지 넓힌다
+          className="md:col-span-2 [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-[3px]"
+        >
           {ACCOUNT_TYPES.map((t) => (
             <SegmentedControl.Item key={t} value={t}>
               {t}
             </SegmentedControl.Item>
           ))}
         </SegmentedControl>
-        <TextField variant="box" label="계좌명" labelOption="sustain" value={name} onChange={(e) => setName(e.target.value)} />
-        <ListRow
-          withTouchEffect
-          withArrow
-          border="none"
-          horizontalPadding="small"
-          className="rounded-control bg-divider"
+        <TextField
+          variant="box"
+          label="계좌명"
+          labelOption="sustain"
+          className={FIELD}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <TextField.Button
+          variant="box"
+          label="은행명"
+          labelOption="sustain"
+          // 화살표를 포함한 칸 전체를 누를 수 있게 한다
+          className={`${FIELD} [&>div:last-child]:relative [&_button]:after:absolute [&_button]:after:inset-0`}
+          value={bankName}
+          placeholder="선택"
+          aria-label={`은행명: ${bankName || "선택"}`}
+          right={<ChevronRight className="h-5 w-5 text-fg-tertiary" aria-hidden />}
           onClick={() => setStep("bank")}
-          contents={<span className="t5 font-medium text-fg-tertiary">은행명</span>}
-          right={
-            bankName ? (
-              <span className="t5 font-medium text-foreground">{bankName}</span>
-            ) : (
-              <span className="t5 font-medium" style={{ color: "var(--tk-tertiary-fg)" }}>
-                선택
-              </span>
-            )
-          }
         />
         <TextField
           variant="box"
           label="계좌번호"
           labelOption="sustain"
+          className={FIELD}
           value={accountNumber}
           onChange={(e) => setAccountNumber(e.target.value)}
         />
@@ -233,6 +253,7 @@ function AccountFormSheet({
           variant="box"
           label="용도 설명"
           labelOption="sustain"
+          className={FIELD}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
