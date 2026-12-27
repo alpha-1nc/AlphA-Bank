@@ -8,13 +8,13 @@ import {
   Badge,
   BottomSheet,
   Button,
-  Checkbox,
   Rating,
   ProgressBar,
   TextField,
   useToast,
   Top,
 } from "@/components/ui";
+import { CircleCheck } from "@/components/CircleCheck";
 import { addBucketFund, completeBucket, uncompleteBucket } from "@/app/actions/bucket";
 import BucketFormSheet from "./BucketFormSheet";
 import { SPRING, useAllowMotion, useMotionTransition } from "@/components/ui/tds-motion";
@@ -257,19 +257,13 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
               <Star className="h-8 w-8" style={{ color: "var(--tk-tertiary-fg)" }} aria-hidden />
             </div>
           )}
-          <span
-            className="absolute right-3 top-3 flex items-center justify-center rounded-full"
-            style={{ backgroundColor: "rgba(0,0,0,0.4)" }}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            <Checkbox.Circle
-              aria-label={bucket.isCompleted ? "완료 해제" : "완료로 표시"}
-              checked={bucket.isCompleted}
-              disabled={pending}
-              onCheckedChange={handleCompleteToggle}
-            />
-          </span>
+          <CircleCheck
+            className="absolute right-0.5 top-0.5 m-0"
+            aria-label={bucket.isCompleted ? "완료 해제" : "완료로 표시"}
+            checked={bucket.isCompleted}
+            disabled={pending}
+            onCheckedChange={handleCompleteToggle}
+          />
         </div>
 
         <div className="p-5">

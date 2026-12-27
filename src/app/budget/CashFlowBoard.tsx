@@ -3,7 +3,8 @@
 import { useState, useTransition, type ReactNode } from "react";
 import { toggleCashFlow, deleteCashFlow, type RepeatScope } from "@/app/actions/budget";
 import { Repeat } from "lucide-react";
-import { Button, Checkbox, ListRow, useDialog, useToast } from "@/components/ui";
+import { Button, ListRow, useDialog, useToast } from "@/components/ui";
+import { CircleCheck } from "@/components/CircleCheck";
 import { CASHFLOW_SECTIONS, SECTION_LABELS, getCategoryLabel, type CashFlowSection } from "@/lib/cashflow-categories";
 import { cn } from "@/lib/utils";
 import { formatWon } from "@/lib/format-money";
@@ -100,15 +101,7 @@ function CashFlowRow({
         </div>
       }
       right={
-        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          <Checkbox.Circle
-            checked={done}
-            onCheckedChange={onToggle}
-            aria-label={`집행 완료: ${item.title}`}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          />
-        </span>
+        <CircleCheck checked={done} onCheckedChange={onToggle} aria-label={`집행 완료: ${item.title}`} />
       }
     />
   );

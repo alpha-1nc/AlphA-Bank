@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 import { importPreviousMonthItems } from "@/app/actions/budget";
-import { BottomSheet, Button, Checkbox, ListRow, TextButton, useToast } from "@/components/ui";
+import { BottomSheet, Button, ListRow, TextButton, useToast } from "@/components/ui";
+import { CircleCheck } from "@/components/CircleCheck";
 import type { ImportCandidate } from "@/lib/auto-entries";
 import { getCategoryLabel, SECTION_LABELS } from "@/lib/cashflow-categories";
 import { formatWon } from "@/lib/format-money";
@@ -114,13 +115,11 @@ export function ImportPreviousMonthButton({ currentMonth, candidates }: ImportPr
                         />
                       }
                       right={
-                        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                          <Checkbox.Circle
-                            checked={selected.has(item.id)}
-                            onCheckedChange={(checked) => setChecked([item.id], checked)}
-                            aria-label={`가져오기: ${item.title}`}
-                          />
-                        </span>
+                        <CircleCheck
+                          checked={selected.has(item.id)}
+                          onCheckedChange={(checked) => setChecked([item.id], checked)}
+                          aria-label={`가져오기: ${item.title}`}
+                        />
                       }
                     />
                   ))}

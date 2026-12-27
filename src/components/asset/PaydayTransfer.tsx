@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AccountList, AccountLogo } from "@/components/AccountPicker";
 import CashFlowIcon from "@/app/budget/CashFlowIcon";
-import { BottomSheet, Checkbox, IconButton, ListRow, TextButton, useToast } from "@/components/ui";
+import { BottomSheet, IconButton, ListRow, TextButton, useToast } from "@/components/ui";
+import { CircleCheck } from "@/components/CircleCheck";
 import { assignAccounts } from "@/app/actions/budget";
 import { savePaydayAccounts, setTransferDone } from "@/app/actions/payday";
 import type { AccountOption } from "@/lib/account-options";
@@ -110,14 +111,12 @@ export default function PaydayTransfer(props: Props) {
         value={formatWon(line.amount)}
         onClick={() => setDetail({ title: name, items: line.items })}
         check={
-          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-            <Checkbox.Circle
-              checked={done}
-              disabled={pending}
-              onCheckedChange={(checked) => toggle(line, checked)}
-              aria-label={`이체 완료: ${name}`}
-            />
-          </span>
+          <CircleCheck
+            checked={done}
+            disabled={pending}
+            onCheckedChange={(checked) => toggle(line, checked)}
+            aria-label={`이체 완료: ${name}`}
+          />
         }
       />
     );
