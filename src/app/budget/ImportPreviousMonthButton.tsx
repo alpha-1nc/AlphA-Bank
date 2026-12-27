@@ -56,8 +56,15 @@ export function ImportPreviousMonthButton({ currentMonth, candidates }: ImportPr
 
   return (
     <div className="min-w-0">
-      <Button size="medium" color="light" variant="fill" display="inline" onClick={handleOpen}>
-        <Download className="h-4 w-4" aria-hidden />
+      <Button
+        size="medium"
+        color="light"
+        variant="fill"
+        display="block"
+        className="px-2 min-[480px]:w-auto min-[480px]:px-4"
+        onClick={handleOpen}
+      >
+        <Download className="h-4 w-4 max-[359px]:hidden" aria-hidden />
         지난달에서 가져오기
       </Button>
       <BottomSheet

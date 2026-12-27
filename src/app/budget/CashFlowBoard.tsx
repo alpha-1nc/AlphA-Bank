@@ -115,7 +115,7 @@ interface CashFlowBoardProps {
   accounts: AccountOption[];
   /** 연결할 수 있는 목표 */
   goals: GoalOption[];
-  /** 정렬 컨트롤과 같은 줄 왼쪽에 놓을 요소 */
+  /** "새 내역 추가"와 정렬 컨트롤 사이에 놓을 버튼 */
   toolbarLeft?: ReactNode;
 }
 
@@ -166,9 +166,23 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
 
   return (
     <div className="space-y-7">
-      <Button size="large" color="primary" variant="fill" display="block" onClick={() => setAdding(true)}>
-        새 내역 추가
-      </Button>
+      {/* 480px 미만: 두 버튼을 같은 너비로 한 줄, 정렬은 아래 오른쪽 */}
+      <div className="grid grid-cols-2 gap-x-2 gap-y-3 min-[480px]:flex min-[480px]:items-center">
+        <Button
+          size="medium"
+          color="primary"
+          variant="fill"
+          display="block"
+          className="px-2 min-[480px]:w-auto min-[480px]:px-4"
+          onClick={() => setAdding(true)}
+        >
+          새 내역 추가
+        </Button>
+        {toolbarLeft}
+        <div className="col-span-2 justify-self-end min-[480px]:ml-auto">
+          <SortControl value={sort} options={SORT_OPTIONS} onChange={setSort} />
+        </div>
+      </div>
       <CashFlowFormSheet
         monthlyBudgetId={monthlyBudgetId}
         canRepeat={canRepeat}
@@ -177,13 +191,6 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
         open={adding}
         onClose={() => setAdding(false)}
       />
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">{toolbarLeft}</div>
-        <div className="shrink-0">
-          <SortControl value={sort} options={SORT_OPTIONS} onChange={setSort} />
-        </div>
-      </div>
-
       <div className="space-y-7">
         {grouped.map(({ type: groupType, label, items }) => (
           <div key={groupType} className="flex flex-col gap-3">
