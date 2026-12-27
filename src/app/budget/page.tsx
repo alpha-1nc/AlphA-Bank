@@ -8,7 +8,6 @@ import { computeBudgetTotals } from "@/lib/budget-totals";
 import { getCurrentBudgetMonth, isValidMonth } from "@/lib/budget-period";
 import { BudgetSummary } from "./BudgetSummary";
 import { CashFlowBoard } from "./CashFlowBoard";
-import { ImportPreviousMonthButton } from "./ImportPreviousMonthButton";
 import { BudgetHeader } from "./BudgetHeader";
 import { addMonthlySalaries, salaryLabel } from "@/lib/monthly-salary";
 import { addAutoEntries, getImportCandidates, repeatingIds } from "@/lib/auto-entries";
@@ -70,7 +69,8 @@ export default async function BudgetPage({
         canRepeat={month >= defaultMonth}
         accounts={accounts}
         goals={linkableGoals(buckets)}
-        toolbarLeft={<ImportPreviousMonthButton currentMonth={month} candidates={importCandidates} />}
+        month={month}
+        importCandidates={importCandidates}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition } from "react";
 import { toggleCashFlow, deleteCashFlow, type RepeatScope } from "@/app/actions/budget";
 import { Repeat } from "lucide-react";
 import { Button, ListRow, useDialog, useToast } from "@/components/ui";
@@ -17,6 +17,11 @@ import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import CashFlowFormSheet, { type CashFlowItem } from "./CashFlowFormSheet";
 import type { AccountOption } from "@/lib/account-options";
 import type { GoalOption } from "./GoalPicker";
+import { ImportPreviousMonthButton } from "./ImportPreviousMonthButton";
+import { EMPTY_CARD, EmptyMessage } from "@/components/EmptyState";
+import { emptyBudgetButtons } from "@/lib/empty-budget";
+import { budgetMonthName } from "@/lib/budget-period";
+import type { ImportCandidate } from "@/lib/auto-entries";
 
 type BudgetSort = "amountDesc" | "amountAsc" | "created";
 const SORT_OPTIONS: readonly SortOption<BudgetSort>[] = [
@@ -120,11 +125,12 @@ interface CashFlowBoardProps {
   accounts: AccountOption[];
   /** 연결할 수 있는 목표 */
   goals: GoalOption[];
-  /** "새 내역 추가"와 정렬 컨트롤 사이에 놓을 버튼 */
-  toolbarLeft?: ReactNode;
+  /** 예산 월 "YYYY-MM" */
+  month: string;
+  importCandidates: ImportCandidate[];
 }
 
-export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accounts, goals, toolbarLeft }: CashFlowBoardProps) {
+export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accounts, goals, month, importCandidates }: CashFlowBoardProps) {
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<CashFlowItem | null>(null);
   const [iconItem, setIconItem] = useState<CashFlowItem | null>(null);
@@ -169,24 +175,49 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
     items: sortItems(transactions.filter((c) => c.type === t), sort),
   }));
 
+  // 비어 있으면 버튼이 위 도구 줄 대신 안내 카드에 놓인다 (두 번 보이지 않게)
+  const empty = transactions.length === 0;
+  const emptyButtons = emptyBudgetButtons(importCandidates.length);
+  const importFirst = empty && emptyButtons[0] === "import";
+
+  const addButton = (
+    <Button
+      key="add"
+      size="medium"
+      color={importFirst ? "light" : "primary"}
+      variant="fill"
+      display="block"
+      className={
+        empty
+          ? cn("max-w-[240px]", importFirst && "bg-border")
+          : "px-2 min-[480px]:w-auto min-[480px]:px-4"
+      }
+      onClick={() => setAdding(true)}
+    >
+      새 내역 추가
+    </Button>
+  );
+  // key 를 고정해 빈 상태에서 가져와도 가져오기 시트가 새로 만들어지지 않는다
+  const importButton =
+    !empty || emptyButtons.includes("import") ? (
+      <ImportPreviousMonthButton key="import" currentMonth={month} candidates={importCandidates} primary={empty} />
+    ) : null;
+
   return (
     <div className="space-y-7">
       {/* 480px 미만: 두 버튼을 같은 너비로 한 줄, 정렬은 아래 오른쪽 */}
-      <div className="grid grid-cols-2 gap-x-2 gap-y-3 min-[480px]:flex min-[480px]:items-center">
-        <Button
-          size="medium"
-          color="primary"
-          variant="fill"
-          display="block"
-          className="px-2 min-[480px]:w-auto min-[480px]:px-4"
-          onClick={() => setAdding(true)}
-        >
-          새 내역 추가
-        </Button>
-        {toolbarLeft}
-        <div className="col-span-2 justify-self-end min-[480px]:ml-auto">
-          <SortControl value={sort} options={SORT_OPTIONS} onChange={setSort} />
-        </div>
+      <div
+        className={
+          empty ? EMPTY_CARD : "grid grid-cols-2 gap-x-2 gap-y-3 min-[480px]:flex min-[480px]:items-center"
+        }
+      >
+        {empty && <EmptyMessage>아직 {budgetMonthName(month)}이 없어요</EmptyMessage>}
+        {importFirst ? [importButton, addButton] : [addButton, importButton]}
+        {!empty && (
+          <div className="col-span-2 justify-self-end min-[480px]:ml-auto">
+            <SortControl value={sort} options={SORT_OPTIONS} onChange={setSort} />
+          </div>
+        )}
       </div>
       <CashFlowFormSheet
         monthlyBudgetId={monthlyBudgetId}
@@ -196,38 +227,40 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
         open={adding}
         onClose={() => setAdding(false)}
       />
-      <div className="space-y-7">
-        {grouped.map(({ type: groupType, label, items }) => (
-          <div key={groupType} className="flex flex-col gap-3">
-            <div className="flex items-baseline gap-2">
-              <h3 className="t5 font-bold text-foreground">{label}</h3>
-              <span className="t7 numeric text-fg-tertiary">
-                {groupType === "INCOME" ? items.length : executionLabel(items.length, items.filter((c) => c.isCompleted).length)}
-              </span>
+      {!empty && (
+        <div className="space-y-7">
+          {grouped.map(({ type: groupType, label, items }) => (
+            <div key={groupType} className="flex flex-col gap-3">
+              <div className="flex items-baseline gap-2">
+                <h3 className="t5 font-bold text-foreground">{label}</h3>
+                <span className="t7 numeric text-fg-tertiary">
+                  {groupType === "INCOME" ? items.length : executionLabel(items.length, items.filter((c) => c.isCompleted).length)}
+                </span>
+              </div>
+              {items.length === 0 ? (
+                <div className="rounded-card bg-card px-4 py-6 text-center">
+                  <p className="t7 text-fg-tertiary">{label} 내역이 없습니다.</p>
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-card bg-card">
+                  {items.map((item, i) => (
+                    <div key={item.id} data-item-id={item.id}>
+                      <CashFlowRow
+                        item={item}
+                        section={groupType}
+                        last={i === items.length - 1}
+                        pending={togglePending}
+                        onEdit={() => handleEdit(item)}
+                        onToggle={() => handleToggle(item)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            {items.length === 0 ? (
-              <div className="rounded-card bg-card px-4 py-6 text-center">
-                <p className="t7 text-fg-tertiary">{label} 내역이 없습니다.</p>
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-card bg-card">
-                {items.map((item, i) => (
-                  <div key={item.id} data-item-id={item.id}>
-                    <CashFlowRow
-                      item={item}
-                      section={groupType}
-                      last={i === items.length - 1}
-                      pending={togglePending}
-                      onEdit={() => handleEdit(item)}
-                      onToggle={() => handleToggle(item)}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {iconItem && <IconOnlySheet key={iconItem.id} item={iconItem} onClose={() => setIconItem(null)} />}
 

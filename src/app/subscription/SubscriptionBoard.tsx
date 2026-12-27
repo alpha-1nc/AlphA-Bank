@@ -1,10 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  RefreshCw,
-  Repeat,
-} from "lucide-react";
+import { Repeat } from "lucide-react";
 import {
   Badge,
   Button,
@@ -16,6 +13,7 @@ import {
 import { SortControl, useSortState, type SortOption } from "@/components/SortControl";
 import { daysUntilBilling, formatBillingCountdown } from "@/lib/subscription-billing";
 import SubscriptionFormSheet from "./SubscriptionFormSheet";
+import EmptyState from "@/components/EmptyState";
 import { SUBSCRIPTION_CATEGORY_ICONS } from "@/lib/subscription-constants";
 import { toggleSubscriptionActive } from "@/app/actions/subscription";
 import { cn } from "@/lib/utils";
@@ -70,11 +68,13 @@ export default function SubscriptionBoard({ subscriptions, accounts, totalMonthl
   return (
     <div className="px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
       {/* Page Header */}
-      <div className="flex justify-end md:hidden">
-        <Button size="medium" color="primary" variant="fill" onClick={() => setAdding(true)}>
-          새 구독 추가
-        </Button>
-      </div>
+      {subscriptions.length > 0 && (
+        <div className="flex justify-end md:hidden">
+          <Button size="medium" color="primary" variant="fill" onClick={() => setAdding(true)}>
+            새 구독 추가
+          </Button>
+        </div>
+      )}
       <Top
         className="hidden px-0 md:block"
         upperGap={0}
@@ -88,7 +88,11 @@ export default function SubscriptionBoard({ subscriptions, accounts, totalMonthl
           </div>
         }
         subtitleBottom={<Top.SubtitleParagraph size={15}>정기 구독을 관리하고 예산에 반영해요</Top.SubtitleParagraph>}
-        right={<Top.RightButton onClick={() => setAdding(true)}>새 구독 추가</Top.RightButton>}
+        right={
+          subscriptions.length > 0 ? (
+            <Top.RightButton onClick={() => setAdding(true)}>새 구독 추가</Top.RightButton>
+          ) : undefined
+        }
       />
       <SubscriptionFormSheet accounts={accounts} open={adding} onClose={() => setAdding(false)} />
 
@@ -106,11 +110,14 @@ export default function SubscriptionBoard({ subscriptions, accounts, totalMonthl
       {subscriptions.length > 0 && <SortControl value={sort} options={SORT_OPTIONS} onChange={setSort} />}
 
       {subscriptions.length === 0 ? (
-        <div className="rounded-card bg-card px-7 py-7 flex flex-col items-center justify-center text-center">
-          <RefreshCw className="h-12 w-12 text-fg-disabled mb-4" />
-          <p className="t6 font-semibold text-fg-secondary">등록된 구독이 없습니다</p>
-          <p className="t7 text-fg-tertiary mt-1">새 구독 추가 버튼으로 구독을 등록해보세요</p>
-        </div>
+        <EmptyState
+          message="아직 등록한 구독이 없어요"
+          action={
+            <Button size="medium" color="primary" variant="fill" onClick={() => setAdding(true)}>
+              새 구독 추가
+            </Button>
+          }
+        />
       ) : (
         <div className="overflow-hidden rounded-card bg-card">
           {sorted.map((sub, i) => (

@@ -32,6 +32,7 @@ import { addAccount, updateAccount, deleteAccount, reorderAccounts } from "@/app
 import { ACCOUNT_TYPES, type AccountType } from "@/lib/asset-constants";
 import { getBanksByType, getBankLogoPath } from "@/lib/bank-constants";
 import BankLogo from "@/components/BankLogo";
+import EmptyState from "@/components/EmptyState";
 import { runAction } from "@/lib/run-action";
 import { shineNewItems } from "@/components/shine-new-items";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
@@ -467,6 +468,12 @@ export default function AssetBoardClient({ grouped, top }: Props) {
   }, [grouped, editing]);
 
   const view = draft ?? grouped;
+  const empty = totalAccounts === 0;
+  const addButton = (
+    <Button size="medium" color="primary" variant="fill" disabled={editing} onClick={() => setAdding(true)}>
+      새 계좌 추가
+    </Button>
+  );
 
   function startEditing() {
     setDraft(Object.fromEntries(allTypes.map((t) => [t, [...(grouped[t] ?? [])]])));
@@ -533,16 +540,18 @@ export default function AssetBoardClient({ grouped, top }: Props) {
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="t4 font-bold text-foreground">계좌 목록</h2>
-              <Badge color="grey" variant="weak" size="small" className="hidden sm:inline-flex">
-                {totalAccounts}개 계좌
-              </Badge>
+              {!empty && (
+                <Badge color="grey" variant="weak" size="small" className="hidden sm:inline-flex">
+                  {totalAccounts}개 계좌
+                </Badge>
+              )}
             </div>
-            <div className="flex shrink-0 items-center gap-3">
-              {editButton}
-              <Button size="medium" color="primary" variant="fill" disabled={editing} onClick={() => setAdding(true)}>
-                새 계좌 추가
-              </Button>
-            </div>
+            {!empty && (
+              <div className="flex shrink-0 items-center gap-3">
+                {editButton}
+                {addButton}
+              </div>
+            )}
           </div>
           <AccountFormSheet open={adding} onClose={() => setAdding(false)} />
 
@@ -553,17 +562,21 @@ export default function AssetBoardClient({ grouped, top }: Props) {
           )}
 
           {/* Board View */}
-          <div className="flex flex-col gap-7">
-            {allTypes.map((type) => (
-              <BoardColumn
-                key={type}
-                type={type}
-                accounts={view[type] ?? []}
-                editing={editing}
-                onReorder={handleReorder}
-              />
-            ))}
-          </div>
+          {empty ? (
+            <EmptyState message="아직 등록한 계좌가 없어요" action={addButton} />
+          ) : (
+            <div className="flex flex-col gap-7">
+              {allTypes.map((type) => (
+                <BoardColumn
+                  key={type}
+                  type={type}
+                  accounts={view[type] ?? []}
+                  editing={editing}
+                  onReorder={handleReorder}
+                />
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

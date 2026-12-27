@@ -10,15 +10,18 @@ import type { ImportCandidate } from "@/lib/auto-entries";
 import { getCategoryLabel, SECTION_LABELS } from "@/lib/cashflow-categories";
 import { formatWon } from "@/lib/format-money";
 import { runAction } from "@/lib/run-action";
+import { cn } from "@/lib/utils";
 import { shineNewItems } from "@/components/shine-new-items";
 import CashFlowIcon from "./CashFlowIcon";
 
 interface ImportPreviousMonthButtonProps {
   currentMonth: string;
   candidates: ImportCandidate[];
+  /** 빈 예산 안내 안: 주 버튼 모양 */
+  primary?: boolean;
 }
 
-export function ImportPreviousMonthButton({ currentMonth, candidates }: ImportPreviousMonthButtonProps) {
+export function ImportPreviousMonthButton({ currentMonth, candidates, primary = false }: ImportPreviousMonthButtonProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -59,13 +62,13 @@ export function ImportPreviousMonthButton({ currentMonth, candidates }: ImportPr
   }
 
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", primary && "w-full max-w-[240px]")}>
       <Button
         size="medium"
-        color="light"
+        color={primary ? "primary" : "light"}
         variant="fill"
         display="block"
-        className="bg-border px-2 min-[480px]:w-auto min-[480px]:px-4"
+        className={primary ? undefined : "bg-border px-2 min-[480px]:w-auto min-[480px]:px-4"}
         onClick={handleOpen}
       >
         <Download className="h-4 w-4 max-[359px]:hidden" aria-hidden />

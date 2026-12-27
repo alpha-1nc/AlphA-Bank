@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { SIGNED_AMOUNT_INPUT_FORMAT } from "@/lib/number-input";
 import { motion } from "motion/react";
-import { Minus, Plus, Star, Target } from "lucide-react";
+import { Minus, Plus, Star } from "lucide-react";
 import {
   Badge,
   BottomSheet,
@@ -17,6 +17,7 @@ import {
 import { CircleCheck } from "@/components/CircleCheck";
 import { addBucketFund, completeBucket, uncompleteBucket } from "@/app/actions/bucket";
 import BucketFormSheet from "./BucketFormSheet";
+import EmptyState from "@/components/EmptyState";
 import { SPRING, useAllowMotion, useMotionTransition } from "@/components/ui/tds-motion";
 import { cn } from "@/lib/utils";
 import { formatWon } from "@/lib/format-money";
@@ -57,11 +58,13 @@ export default function BucketBoard({ items }: { items: BucketItem[] }) {
   return (
     <div className="px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
       {/* Page Header */}
-      <div className="flex justify-end md:hidden">
-        <Button size="medium" color="primary" variant="fill" onClick={() => setAdding(true)}>
-          새 목표 추가
-        </Button>
-      </div>
+      {items.length > 0 && (
+        <div className="flex justify-end md:hidden">
+          <Button size="medium" color="primary" variant="fill" onClick={() => setAdding(true)}>
+            새 목표 추가
+          </Button>
+        </div>
+      )}
       <Top
         className="hidden px-0 md:block"
         upperGap={0}
@@ -75,16 +78,23 @@ export default function BucketBoard({ items }: { items: BucketItem[] }) {
           </div>
         }
         subtitleBottom={<Top.SubtitleParagraph size={15}>목표를 모으고 달성을 관리해요</Top.SubtitleParagraph>}
-        right={<Top.RightButton onClick={() => setAdding(true)}>새 목표 추가</Top.RightButton>}
+        right={
+          items.length > 0 ? (
+            <Top.RightButton onClick={() => setAdding(true)}>새 목표 추가</Top.RightButton>
+          ) : undefined
+        }
       />
       <BucketFormSheet open={adding} onClose={() => setAdding(false)} />
 
       {items.length === 0 ? (
-        <div className="rounded-card bg-card px-7 py-7 flex flex-col items-center justify-center text-center">
-          <Target className="h-16 w-16 text-fg-disabled mb-6" />
-          <p className="t6 font-semibold text-fg-secondary">등록된 시각적 목표가 없습니다</p>
-          <p className="t7 mt-1 text-fg-tertiary">새 목표 추가 버튼을 눌러 첫 목표를 등록해 보세요</p>
-        </div>
+        <EmptyState
+          message="아직 만든 목표가 없어요"
+          action={
+            <Button size="medium" color="primary" variant="fill" onClick={() => setAdding(true)}>
+              새 목표 추가
+            </Button>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {items.map((bucket) => (
