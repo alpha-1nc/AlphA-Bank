@@ -37,6 +37,12 @@ const SECTION_COLORS: Record<CashFlowSection, string> = {
   SAVING: "text-foreground",
 };
 
+const EMPTY_SECTION_TEXT: Record<CashFlowSection, string> = {
+  INCOME: "아직 수입이 없어요",
+  EXPENSE: "아직 지출이 없어요",
+  SAVING: "아직 저축·투자가 없어요",
+};
+
 /** 금액 정렬은 동액이면 원래(등록) 순서 유지 — Array.sort 는 stable */
 function sortItems(items: CashFlowItem[], sort: BudgetSort): CashFlowItem[] {
   if (sort === "created") return items;
@@ -239,7 +245,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
               </div>
               {items.length === 0 ? (
                 <div className="rounded-card bg-card px-4 py-6 text-center">
-                  <p className="t7 text-fg-tertiary">{label} 내역이 없습니다.</p>
+                  <p className="t7 text-fg-tertiary">{EMPTY_SECTION_TEXT[groupType]}</p>
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-card bg-card">

@@ -11,7 +11,7 @@ import { assignAccounts } from "@/app/actions/budget";
 import { savePaydayAccounts, setTransferDone } from "@/app/actions/payday";
 import type { AccountOption } from "@/lib/account-options";
 import { formatWon } from "@/lib/format-money";
-import { isTransferComplete, transferChange, type TransferItem, type TransferLine, type TransferPlan } from "@/lib/payday-transfer";
+import { isTransferChecked, isTransferComplete, transferChange, type TransferItem, type TransferLine, type TransferPlan } from "@/lib/payday-transfer";
 import { runAction } from "@/lib/run-action";
 import { cn } from "@/lib/utils";
 
@@ -105,7 +105,7 @@ export default function PaydayTransfer(props: Props) {
       : `${count}개 항목`;
     const account = find(line.accountId);
     const change = transferChange(line);
-    const done = line.checkedAmount === line.amount;
+    const done = isTransferChecked(line);
     const name = account?.name ?? "계좌";
     return (
       <Line

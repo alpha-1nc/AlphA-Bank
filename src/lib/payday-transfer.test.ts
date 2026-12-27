@@ -278,9 +278,20 @@ describe("이체 완료 판단", () => {
     expect(plan([])).toBe(false);
   });
 
-  it("더 보낼 금액이 생기면 아니다. 줄어든 것은 끝난 것으로 본다", () => {
+  it("금액이 늘거나 줄면 아니고, 지금 금액으로 다시 체크하면 끝", () => {
     expect(plan(all, [item("save", 400)])).toBe(false);
-    expect(plan(all, [item("save", 200), item("pay", 100)])).toBe(true);
+    const less = [item("save", 200), item("pay", 100)];
+    expect(plan(all, less)).toBe(false);
+    expect(plan([["save", 200], ["live", 700]], less)).toBe(true);
+  });
+
+  it("항목이 다 빠진 통장도 0원으로 다시 체크해야 끝", () => {
+    expect(plan([["save", 300], ["live", 1000]], [])).toBe(false);
+    expect(plan([["save", 0], ["live", 1000]], [])).toBe(true);
+  });
+
+  it("월급보다 많은 달의 생활비 줄은 체크가 없어 세지 않는다", () => {
+    expect(plan([["save", 300]], [item("save", 300)], 200)).toBe(true);
   });
 
   it("통장 미지정 항목이 남으면 아니다", () => {

@@ -414,7 +414,7 @@ function BoardColumn({
 
       {accounts.length === 0 ? (
         <div className="rounded-card bg-card px-4 py-6 text-center">
-          <p className="t7 text-fg-tertiary">등록된 계좌가 없습니다</p>
+          <p className="t7 text-fg-tertiary">아직 계좌가 없어요</p>
         </div>
       ) : editing ? (
         <Reorder.Group

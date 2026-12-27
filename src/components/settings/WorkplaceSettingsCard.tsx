@@ -91,7 +91,7 @@ export default function WorkplaceSettingsCard({
   nextBudgetMonth,
 }: Props) {
   const router = useRouter();
-  const { openConfirm } = useDialog();
+  const { openAlert, openConfirm } = useDialog();
   const { openToast } = useToast();
   const [workplaces, setWorkplaces] = useState(initialWorkplaces);
   const [editing, setEditing] = useState<Workplace | null>(null);
@@ -261,15 +261,23 @@ export default function WorkplaceSettingsCard({
 
   async function handleDeleteWorkplace(w: Workplace) {
     if (lockedWorkplaceIds.includes(w.id)) {
+      const title = "삭제할 수 없어요";
+      // 지난 근무지는 할 수 있는 일이 없어 알려주기만 한다
+      if (!w.isActive) {
+        await openAlert({
+          title,
+          description: "기록이나 일정, 예산 항목이 있는 근무지라 지난 근무지에 남겨둬요.",
+          alertButton: "닫기",
+        });
+        return;
+      }
       const retire = await openConfirm({
-        title: "삭제할 수 없어요",
-        description: w.isActive
-          ? "기록이나 일정, 예산 항목이 있는 근무지예요. 대신 퇴사 처리를 해주세요."
-          : "기록이나 일정, 예산 항목이 있는 근무지라 지난 근무지에 남겨둬요.",
-        confirmButton: w.isActive ? "퇴사 처리" : "확인",
+        title,
+        description: "기록이나 일정, 예산 항목이 있는 근무지예요. 대신 퇴사 처리를 해주세요.",
+        confirmButton: "퇴사 처리",
         cancelButton: "닫기",
       });
-      if (retire && w.isActive) openResign();
+      if (retire) openResign();
       return;
     }
     const ok = await openConfirm({
