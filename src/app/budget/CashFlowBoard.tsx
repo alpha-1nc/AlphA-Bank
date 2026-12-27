@@ -25,11 +25,11 @@ const SORT_OPTIONS: readonly SortOption<BudgetSort>[] = [
   { value: "created", label: "등록순" },
 ];
 
-/** 금액 색: 수입·저축 positive / 지출 negative */
+/** 금액 색: 수입만 하늘색, 지출·저축은 기본 글자색 */
 const SECTION_COLORS: Record<CashFlowSection, string> = {
-  INCOME: "text-positive",
-  EXPENSE: "text-negative",
-  SAVING: "text-positive",
+  INCOME: "text-primary",
+  EXPENSE: "text-foreground",
+  SAVING: "text-foreground",
 };
 
 /** 금액 정렬은 동액이면 원래(등록) 순서 유지 — Array.sort 는 stable */
@@ -98,7 +98,7 @@ function CashFlowRow({
             className={cn("shrink-0", done && "[&_.numeric]:text-foreground/65")}
             top={
               <span className={cn("numeric", done ? "line-through text-fg-disabled" : SECTION_COLORS[section])}>
-                {section === "INCOME" ? "+" : "-"}
+                {section === "INCOME" && "+"}
                 {formatWon(item.amount)}
               </span>
             }
