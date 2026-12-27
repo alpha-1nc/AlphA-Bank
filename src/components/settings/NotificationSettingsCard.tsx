@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Bell, Check, Clock } from "lucide-react";
-import { BottomSheet, Button, ListRow, Switch, TextButton, useToast } from "@/components/ui";
+import { BottomSheet, Button, ListRow, Switch, useToast } from "@/components/ui";
 import {
   removePushSubscription,
   savePushSubscription,
@@ -119,7 +119,11 @@ export default function NotificationSettingsCard({
         return;
       }
       const publicKey = await fetchPublicKey();
-      if (!publicKey) return setState("not-configured");
+      if (!publicKey) {
+        setState("not-configured");
+        openToast("알림 기능이 아직 설정되지 않았어요", { type: "bottom" });
+        return;
+      }
       const reg = await getRegistration(8000);
       if (!reg) throw new Error("서비스 워커를 찾지 못했어요");
       const existing = await reg.pushManager.getSubscription();
@@ -222,9 +226,32 @@ export default function NotificationSettingsCard({
     </SettingsIconBox>
   );
 
+  // 처리 중에는 누른 쪽을 먼저 보여주고, 실패하면 busy 가 풀리면서 원래 상태로 돌아간다
+  const pushChecked = busy === "enable" || (state === "on" && busy !== "disable");
+
   return (
     <SettingsSection title="알림">
-      {state === "on" ? (
+      <ListRow
+        border={state === "on" ? "indented" : "none"}
+        verticalPadding="medium"
+        left={bellBox}
+        contents={
+          <div className="flex flex-col gap-0.5">
+            <span className="t5 font-semibold text-foreground">푸시 알림</span>
+            {/* 안내가 길어 ListRow.Texts(한 줄 말줄임) 대신 줄바꿈한다 */}
+            <span className="t7 break-keep text-fg-tertiary">{message[state] ?? "예산 일정과 월급 소식을 알려드려요"}</span>
+          </div>
+        }
+        right={
+          <Switch
+            aria-label="푸시 알림"
+            checked={pushChecked}
+            disabled={(state !== "on" && state !== "off") || busy !== null}
+            onCheckedChange={(v) => void (v ? handleEnable() : handleDisable())}
+          />
+        }
+      />
+      {state === "on" && (
         <>
           {SWITCHES.map((item) => {
             const noWorkplace = item.needsWorkplace && !hasActiveWorkplace;
@@ -268,33 +295,12 @@ export default function NotificationSettingsCard({
             contents={<ListRow.Texts type="1RowTypeA" top="알림 받는 시각" />}
             right={<span className="t5 numeric font-medium text-fg-secondary">{hourLabel(settings.notifyHour)}</span>}
           />
+          <div className="border-t border-divider p-5">
+            <Button size="medium" color="light" variant="fill" display="block" loading={busy === "test"} onClick={handleTest}>
+              테스트 알림 보내기
+            </Button>
+          </div>
         </>
-      ) : state === "off" ? (
-        <div className="flex flex-col gap-3 p-5">
-          <p className="t6 text-fg-secondary">예산 일정과 월급 소식을 푸시 알림으로 받아보세요.</p>
-          <Button size="medium" color="primary" variant="fill" display="block" loading={busy === "enable"} onClick={handleEnable}>
-            알림 켜기
-          </Button>
-        </div>
-      ) : (
-        <p className="t6 p-5 text-fg-secondary">{message[state]}</p>
-      )}
-
-      {state === "on" && (
-        <div className="flex flex-col items-center gap-3 border-t border-divider p-5">
-          <Button size="medium" color="light" variant="fill" display="block" loading={busy === "test"} onClick={handleTest}>
-            테스트 알림 보내기
-          </Button>
-          <TextButton
-            size="small"
-            variant="clear"
-            style={{ color: "var(--tk-negative)" }}
-            disabled={busy === "disable"}
-            onClick={handleDisable}
-          >
-            이 기기에서 알림 끄기
-          </TextButton>
-        </div>
       )}
 
       <BottomSheet open={hourOpen} onClose={() => setHourOpen(false)} header={<BottomSheet.Header>알림 받는 시각</BottomSheet.Header>}>

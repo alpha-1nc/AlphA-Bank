@@ -5,12 +5,15 @@ export default function SettingsSection({
   title,
   action,
   note,
+  noteFlush,
   children,
 }: {
   title?: string;
   /** 제목 줄 오른쪽 (버튼 등) */
   action?: ReactNode;
   note?: ReactNode;
+  /** 설명의 왼쪽을 카드 끝선에 맞춘다 */
+  noteFlush?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -22,7 +25,7 @@ export default function SettingsSection({
         </div>
       )}
       <div className="overflow-hidden rounded-card bg-card">{children}</div>
-      {note && <p className="t7 px-1 text-fg-tertiary">{note}</p>}
+      {note && <p className={`t7 text-fg-tertiary ${noteFlush ? "" : "px-1"}`}>{note}</p>}
     </section>
   );
 }

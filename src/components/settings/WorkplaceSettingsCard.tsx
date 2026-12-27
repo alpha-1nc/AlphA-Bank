@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { Briefcase, Check, ChevronDown, ChevronLeft } from "lucide-react";
 import {
   BottomSheet,
-  Button,
   IconButton,
   ListRow,
   SegmentedControl,
@@ -69,14 +68,14 @@ const yearMonth = (month: string) => `${month.split("-")[0]}년 ${Number(month.s
 function workplaceSummary(w: Workplace): string {
   const pay =
     w.type === WORKPLACE_TYPE.MONTHLY
-      ? `월급 ${(w.monthlyNetPay ?? 0).toLocaleString()}원`
+      ? `실수령 ${(w.monthlyNetPay ?? 0).toLocaleString()}원`
       : `시급 ${(w.hourlyWage ?? WORKPLACE_DEFAULTS.hourlyWage).toLocaleString()}원`;
   const state = w.isActive
     ? ""
     : w.resignDate
       ? ` · ${w.resignDate.replaceAll("-", ".")} 퇴사`
       : " · 퇴사";
-  return `${pay} · 매월 ${w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth}일 월급${state}`;
+  return `${pay} · 매월 ${w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth}일${state}`;
 }
 
 /** Switch 를 누를 때 행의 onClick 이 같이 실행되지 않도록 */
@@ -359,9 +358,9 @@ export default function WorkplaceSettingsCard({
       <SettingsSection
         title="근무지"
         action={
-          <Button size="small" color="light" variant="fill" display="inline" onClick={openCreate}>
+          <TextButton size="small" variant="clear" className="text-primary" onClick={openCreate}>
             새 근무지 추가
-          </Button>
+          </TextButton>
         }
         note={
           current.some((w) => w.type !== WORKPLACE_TYPE.MONTHLY)
@@ -387,7 +386,17 @@ export default function WorkplaceSettingsCard({
             verticalPadding="medium"
             aria-expanded={pastOpen}
             onClick={() => setPastOpen((v) => !v)}
-            contents={<ListRow.Texts type="1RowTypeA" top={`지난 근무지 ${past.length}`} />}
+            contents={
+              <ListRow.Texts
+                type="1RowTypeA"
+                top={
+                  <>
+                    지난 근무지
+                    <span className="t7 numeric ml-2 font-normal text-fg-tertiary">{past.length}</span>
+                  </>
+                }
+              />
+            }
             right={
               <ChevronDown
                 className={`h-5 w-5 text-fg-tertiary transition-transform ${pastOpen ? "rotate-180" : ""}`}

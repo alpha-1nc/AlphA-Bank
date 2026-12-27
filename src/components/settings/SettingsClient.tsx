@@ -74,6 +74,12 @@ export default function SettingsClient({
         hasActiveWorkplace={initialWorkplaces.some((w) => isPaydayTracked(w))}
       />
 
+      <WorkplaceSettingsCard
+        initialWorkplaces={initialWorkplaces}
+        lockedWorkplaceIds={lockedWorkplaceIds}
+        nextBudgetMonth={nextBudgetMonth}
+      />
+
       {/* 데이터 관리 */}
       <SettingsSection title="데이터 관리">
         <ListRow
@@ -85,7 +91,7 @@ export default function SettingsClient({
             </SettingsIconBox>
           }
           contents={
-            <ListRow.Texts type="2RowTypeA" top="CSV 데이터 추출" bottom="계좌, 현금흐름, 버킷리스트 전체를 내려받아요" />
+            <ListRow.Texts type="2RowTypeA" top="CSV로 내려받기" bottom="계좌, 현금흐름, 버킷리스트 전체를 내려받아요" />
           }
           right={
             <Button
@@ -97,17 +103,11 @@ export default function SettingsClient({
               disabled={isExporting}
               onClick={handleExportCSV}
             >
-              추출
+              내려받기
             </Button>
           }
         />
       </SettingsSection>
-
-      <WorkplaceSettingsCard
-        initialWorkplaces={initialWorkplaces}
-        lockedWorkplaceIds={lockedWorkplaceIds}
-        nextBudgetMonth={nextBudgetMonth}
-      />
 
       <footer className="pt-7 pb-4 text-center space-y-1">
         <p className="st12 numeric text-fg-disabled">v2.0.0</p>

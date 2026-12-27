@@ -288,14 +288,24 @@ export function BucketSkeleton() {
 }
 
 export function SettingsSkeleton() {
+  // 순서: 예산 기준일, 알림, 근무지, 데이터 관리. 지난 근무지는 있을 때만 나와 그리지 않는다
+  const sections = [
+    { key: "budget", note: true },
+    { key: "notification", right: <Bone className="h-[30px] w-[50px] rounded-full" /> },
+    { key: "workplace", action: <Text line="h-[19.5px]" width="w-20" />, right: <Bone className="h-5 w-5" /> },
+    { key: "data", right: <Bone className="h-8 w-16 rounded-[8px]" /> },
+  ];
   return (
     <Page>
       <Title title="설정" subtitle="예산, 알림, 근무지를 관리해요" />
-      {[1, 3, 1, 1].map((count, i) => (
-        <section key={i} className="flex flex-col gap-3">
-          <Text line="h-[25.5px]" width="w-24" />
-          <Rows count={count} />
-          {i === 0 && <Text line="h-[19.5px] px-1" width="w-64" />}
+      {sections.map(({ key, note, action, right }) => (
+        <section key={key} className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <Text line="h-[25.5px]" width="w-24" />
+            {action}
+          </div>
+          <Rows count={1} right={right} />
+          {note && <Text line="h-[19.5px]" width="w-64" />}
         </section>
       ))}
     </Page>
