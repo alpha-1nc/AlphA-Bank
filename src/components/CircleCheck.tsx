@@ -44,7 +44,7 @@ export function CircleCheck({
         onChange={(e) => onCheckedChange(e.target.checked)}
         className="peer absolute inset-0 m-0 cursor-[inherit] opacity-0"
       />
-      <span className="pointer-events-none flex h-6 w-6 items-center justify-center rounded-full border-2 border-fg-tertiary bg-card text-transparent transition-colors duration-[120ms] peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card">
+      <span className="pointer-events-none flex h-6 w-6 items-center justify-center rounded-full border-[1.5px] border-fg-disabled bg-card text-transparent transition-colors duration-[120ms] peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-ring/50 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card">
         <svg width={20} height={20} viewBox="0 0 24 24" fill="none" aria-hidden>
           <path d="M7 12.5l3.2 3.2L17 9" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />
         </svg>

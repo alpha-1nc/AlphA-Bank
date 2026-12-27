@@ -61,7 +61,7 @@ export function ImportPreviousMonthButton({ currentMonth, candidates }: ImportPr
         color="light"
         variant="fill"
         display="block"
-        className="px-2 min-[480px]:w-auto min-[480px]:px-4"
+        className="bg-border px-2 min-[480px]:w-auto min-[480px]:px-4"
         onClick={handleOpen}
       >
         <Download className="h-4 w-4 max-[359px]:hidden" aria-hidden />

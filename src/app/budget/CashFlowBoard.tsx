@@ -79,7 +79,7 @@ function CashFlowRow({
             type="2RowTypeA"
             className="min-w-0 flex-1"
             top={
-              <span className={cn(done && "line-through text-foreground/65")}>
+              <span className={cn(done && "text-foreground/65")}>
                 {item.title}
                 {item.repeating && (
                   <Repeat className="ml-1 inline-block h-3.5 w-3.5 align-[-2px] text-fg-tertiary" aria-label="매달 반복" />
@@ -95,9 +95,9 @@ function CashFlowRow({
           />
           <ListRow.Texts
             type="Right1RowTypeA"
-            className={cn("shrink-0", done && "[&_.numeric]:text-foreground/65")}
+            className="shrink-0"
             top={
-              <span className={cn("numeric", done ? "line-through text-fg-disabled" : SECTION_COLORS[section])}>
+              <span className={cn("numeric", done ? "text-foreground/65" : SECTION_COLORS[section])}>
                 {section === "INCOME" && "+"}
                 {formatWon(item.amount)}
               </span>

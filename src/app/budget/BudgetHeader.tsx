@@ -19,7 +19,8 @@ export function BudgetHeader({ month, budgetRule }: { month: string; budgetRule:
           <Top.TitleParagraph size={22}>월별 예산</Top.TitleParagraph>
         }
         subtitleBottom={<Top.SubtitleParagraph size={15}>월간 예산을 세우고 집행을 확인해요</Top.SubtitleParagraph>}
-        right={<MonthNav currentMonth={month} budgetRule={budgetRule} />}
+        // 화살표 아이콘 끝을 아래 카드 끝선에 맞춘다 (버튼 여백 8 + 아이콘 안 여백 8)
+        right={<MonthNav currentMonth={month} budgetRule={budgetRule} className="-mr-4" />}
       />
     </>
   );
