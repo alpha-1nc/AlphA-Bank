@@ -12,7 +12,7 @@ type Props = {
 
 function Row({ href, label, value }: { href: string; label: string; value?: string }) {
   return (
-    <Link href={href} className={cn("flex items-center gap-2 rounded-control px-3 py-3", FOCUS_RING)}>
+    <Link href={href} className={cn("flex items-center gap-2 rounded-control px-3 py-3 md:mt-auto", FOCUS_RING)}>
       <span className="t6 min-w-0 flex-1 font-semibold text-foreground">{label}</span>
       {value && <span className="t6 numeric shrink-0 font-bold text-foreground">{value}</span>}
       <ChevronRight className="h-4 w-4 shrink-0 text-fg-tertiary" aria-hidden />

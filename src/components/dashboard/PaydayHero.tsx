@@ -31,7 +31,7 @@ export default function PaydayHero({ payday, netPay, workplaceLabel, noRecords, 
           </>
         )}
       </p>
-      <div className="mt-3 flex items-center justify-between gap-3">
+      <div className="mt-3 flex items-center justify-between gap-3 md:mt-auto md:pt-3">
         <span className="t6 font-medium text-fg-secondary">예상 실수령</span>
         {noRecords ? (
           <span className="t6 text-fg-tertiary">근무 기록 없음</span>

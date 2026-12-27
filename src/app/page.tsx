@@ -126,8 +126,9 @@ export default async function DashboardPage() {
     return { month: monthLabel(ym), income, expense, saving };
   });
 
-  // 모바일은 한 줄(order 순), md 이상은 왼쪽·오른쪽 두 열
-  const column = "contents md:flex md:min-w-0 md:flex-col md:gap-3";
+  // 모바일은 한 줄(order 순), md 이상은 왼쪽·오른쪽 두 열.
+  // 두 열의 높이는 긴 쪽에 맞추고, 각 열의 마지막 카드가 늘어나 끝선을 맞춘다
+  const column = "contents md:flex md:min-w-0 md:flex-col md:gap-3 md:[&>*:last-child]:grow";
 
   return (
     <div className="px-4 py-6 md:p-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
@@ -142,7 +143,7 @@ export default async function DashboardPage() {
           }
         />
 
-        <div className={cn("flex flex-col gap-3", hasLeft && "md:grid md:grid-cols-2 md:items-start")}>
+        <div className={cn("flex flex-col gap-3", hasLeft && "md:grid md:grid-cols-2")}>
           {hasLeft && (
             <div className={column}>
               {hasTodo && <TodoCard transfer={transfer} pending={pending} className="order-1" />}
@@ -177,8 +178,8 @@ export default async function DashboardPage() {
                 <p className="t5 font-bold text-foreground">최근 6개월</p>
                 <CashFlowLegend />
               </div>
-              <div className="w-full min-w-0">
-                <CashFlowBarChart data={barData} />
+              <div className={cn("w-full min-w-0", hasLeft && "md:flex md:grow md:flex-col")}>
+                <CashFlowBarChart data={barData} fill={hasLeft} />
               </div>
             </DashboardCard>
           </div>

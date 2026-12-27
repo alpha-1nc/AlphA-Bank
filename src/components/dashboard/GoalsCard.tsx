@@ -17,11 +17,11 @@ export default function GoalsCard({ goals, className }: Props) {
   return (
     <DashboardCard href="/bucket" className={className}>
       <p className="t5 font-bold text-foreground">목표</p>
-      <ul className="mt-3 flex flex-col gap-4">
+      <ul className="mt-3 flex flex-col gap-4 md:grow">
         {goals.map((g) => {
           const progress = Math.min(100, (g.currentAmount / g.targetAmount) * 100);
           return (
-            <li key={g.id}>
+            <li key={g.id} className="md:mt-auto">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="t6 min-w-0 truncate font-semibold text-foreground">{g.title}</span>
                 <span className="t7 numeric shrink-0 font-semibold text-foreground">{progress.toFixed(0)}%</span>

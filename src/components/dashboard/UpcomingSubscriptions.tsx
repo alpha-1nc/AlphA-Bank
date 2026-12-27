@@ -14,11 +14,11 @@ export default function UpcomingSubscriptions({ items, className }: Props) {
   return (
     <DashboardCard href="/subscription" className={className}>
       <p className="t5 font-bold text-foreground">곧 나갈 구독</p>
-      <ul className="mt-3 flex flex-col gap-3">
+      <ul className="mt-3 flex flex-col gap-3 md:grow">
         {items.map((s) => {
           const Icon = SUBSCRIPTION_CATEGORY_ICONS[s.category] ?? Repeat;
           return (
-            <li key={s.id} className="flex items-center gap-3">
+            <li key={s.id} className="flex items-center gap-3 md:mt-auto">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-divider">
                 <Icon className="h-5 w-5 text-fg-tertiary" aria-hidden />
               </span>

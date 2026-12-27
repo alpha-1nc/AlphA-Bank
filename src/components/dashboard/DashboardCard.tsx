@@ -15,7 +15,7 @@ export default function DashboardCard({
   className?: string;
   children: ReactNode;
 }) {
-  const base = cn("block min-w-0 rounded-card bg-card px-6 py-5", className);
+  const base = cn("block min-w-0 rounded-card bg-card px-6 py-5 md:flex md:flex-col", className);
   return href ? (
     <Link href={href} className={cn(base, FOCUS_RING)}>
       {children}
