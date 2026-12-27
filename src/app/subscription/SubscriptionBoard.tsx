@@ -3,14 +3,7 @@
 import { useState, useTransition } from "react";
 import {
   RefreshCw,
-  Tv,
-  Sparkles,
-  Music,
-  Briefcase,
-  Cloud,
-  Gamepad2,
   Repeat,
-  type LucideIcon,
 } from "lucide-react";
 import {
   Badge,
@@ -23,6 +16,7 @@ import {
 import { SortControl, useSortState, type SortOption } from "@/components/SortControl";
 import { daysUntilBilling, formatBillingCountdown } from "@/lib/subscription-billing";
 import SubscriptionFormSheet from "./SubscriptionFormSheet";
+import { SUBSCRIPTION_CATEGORY_ICONS } from "@/lib/subscription-constants";
 import { toggleSubscriptionActive } from "@/app/actions/subscription";
 import { cn } from "@/lib/utils";
 import { runAction } from "@/lib/run-action";
@@ -66,16 +60,6 @@ function sortSubscriptions(list: Subscription[], sort: SubSort): Subscription[] 
     return primary || byName(a, b);
   });
 }
-
-/** 카테고리별 아이콘 (매핑에 없으면 Repeat) */
-const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  스트리밍: Tv,
-  AI: Sparkles,
-  음악: Music,
-  생산성: Briefcase,
-  클라우드: Cloud,
-  게임: Gamepad2,
-};
 
 export default function SubscriptionBoard({ subscriptions, accounts, totalMonthly }: Props) {
   const [adding, setAdding] = useState(false);
@@ -170,7 +154,7 @@ function SubscriptionRow({ subscription: sub, last, onEdit }: RowProps) {
   const billingColor = off ? "text-fg-disabled" : daysLeft <= 3 ? "text-primary" : "text-fg-tertiary";
 
   const infoLine = [off ? "일시정지" : null, sub.category].filter(Boolean).join(" · ");
-  const Icon = CATEGORY_ICONS[sub.category] ?? Repeat;
+  const Icon = SUBSCRIPTION_CATEGORY_ICONS[sub.category] ?? Repeat;
 
   function handleToggle() {
     startToggle(async () => {

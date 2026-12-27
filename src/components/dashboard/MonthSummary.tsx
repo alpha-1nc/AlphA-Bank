@@ -1,6 +1,7 @@
 import { formatWon } from "@/lib/format-money";
 import BudgetMonthLabel from "@/components/BudgetMonthLabel";
-import type { BudgetRule } from "@/lib/budget-period";
+import DashboardCard from "@/components/dashboard/DashboardCard";
+import { budgetMonthName, type BudgetRule } from "@/lib/budget-period";
 
 type Props = {
   totalIncome: number;
@@ -12,6 +13,7 @@ type Props = {
   /** 현재 예산 월 (YYYY-MM) */
   month: string;
   budgetRule: BudgetRule;
+  className?: string;
 };
 
 export default function MonthSummary({
@@ -22,6 +24,7 @@ export default function MonthSummary({
   savingRate,
   month,
   budgetRule,
+  className,
 }: Props) {
   // 수입 대비 비율. 0보다 크면 최소 2%, 정확히 0이면 그리지 않음.
   // 합이 100%를 넘으면 비율대로 줄여 막대를 꽉 채우고 넘치지 않게 한다.
@@ -48,42 +51,44 @@ export default function MonthSummary({
   ];
 
   return (
-    <div className="flex flex-col rounded-card bg-card px-6 py-5">
+    <DashboardCard href="/budget" className={className}>
+      {/* md 이상은 상단 제목에 기간이 있어 월 이름만 */}
       <p className="t5 font-bold text-foreground">
-        <BudgetMonthLabel month={month} budgetRule={budgetRule} />
+        <span className="md:hidden">
+          <BudgetMonthLabel month={month} budgetRule={budgetRule} />
+        </span>
+        <span className="hidden md:inline">{budgetMonthName(month)}</span>
       </p>
 
-      <p className="t7 mt-4 text-fg-tertiary">쓸 수 있는 개인 생활비</p>
+      <p className="t7 mt-2 text-fg-tertiary">쓸 수 있는 개인 생활비</p>
       <p className="numeric t2 font-bold text-foreground">
         {formatWon(livingBalance)}
       </p>
 
-      <div className="mt-4 flex h-2 w-full overflow-hidden rounded-[4px] bg-divider">
+      <div className="mt-2 flex h-2 w-full overflow-hidden rounded-[4px] bg-divider">
         <div className="h-full bg-negative" style={{ width: `${expensePct}%` }} />
         <div className="h-full bg-positive" style={{ width: `${savingPct}%` }} />
       </div>
-      <p className="st12 numeric mt-2 text-right text-fg-tertiary">
+      <p className="st12 numeric mt-1 text-right text-fg-tertiary">
         수입의 {remainingPct === null ? "-" : `${remainingPct.toFixed(1)}%`}
       </p>
 
-      <div className="mt-3 divide-y divide-divider">
+      <div className="mt-1 divide-y divide-divider">
         {rows.map((r) => (
-          <div key={r.label} className="flex items-start gap-2 py-3">
+          <div key={r.label} className="flex items-start gap-2 py-2">
             <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${r.dot}`} aria-hidden />
             <span className="t6 flex-1 text-fg-secondary">{r.label}</span>
             <div className="text-right">
               <p className="t6 numeric font-bold text-foreground">{formatWon(r.value)}</p>
-              {/* 저축률은 금액 아래 줄. 다른 행도 같은 높이가 되도록 빈 줄을 둔다 */}
-              <p
-                className={`st12 numeric text-fg-tertiary ${r.label === "저축·투자" ? "" : "invisible"}`}
-                aria-hidden={r.label !== "저축·투자"}
-              >
-                저축률 {savingRate === null ? "-" : `${savingRate.toFixed(1)}%`}
-              </p>
+              {r.label === "저축·투자" && (
+                <p className="st12 numeric text-fg-tertiary">
+                  저축률 {savingRate === null ? "-" : `${savingRate.toFixed(1)}%`}
+                </p>
+              )}
             </div>
           </div>
         ))}
       </div>
-    </div>
+    </DashboardCard>
   );
 }

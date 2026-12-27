@@ -7,7 +7,7 @@ import { getAccountOptions } from "@/lib/account-options";
 import { addAutoEntries } from "@/lib/auto-entries";
 import { budgetMonthName, budgetPeriodText } from "@/lib/budget-period";
 import { addMonthlySalaries } from "@/lib/monthly-salary";
-import { getTransferMonths, getTransferPlan, getTransferSource } from "@/lib/payday-transfer";
+import { getTransferMonths, getTransferPlan } from "@/lib/payday-transfer";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,7 @@ export default async function AssetStatusPage({
     grouped[acc.type].push(acc);
   }
 
-  // 월급날 이체: 지급일이 지난 달과 그 다음 달 중 하나
+  // 월급날 이체: 기본은 현재 예산 월
   const rule = await getBudgetRule();
   const requested = typeof searchParams?.month === "string" ? searchParams.month : undefined;
   const { months, month } = await getTransferMonths(userId, rule, requested);
@@ -42,9 +42,8 @@ export default async function AssetStatusPage({
   await addAutoEntries(userId, month, rule);
 
   const options = await getAccountOptions(userId);
-  const [setting, source, plan] = await Promise.all([
+  const [setting, plan] = await Promise.all([
     prisma.paydaySetting.findUnique({ where: { userId } }),
-    getTransferSource(userId, month, rule),
     getTransferPlan(userId, month, rule, options.map((a) => a.id)),
   ]);
 
@@ -60,7 +59,6 @@ export default async function AssetStatusPage({
           accounts={options}
           salaryAccountId={setting?.salaryAccountId ?? null}
           livingAccountId={setting?.livingAccountId ?? null}
-          hasSalary={source.salary !== null}
           plan={plan}
         />
       }

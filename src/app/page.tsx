@@ -5,7 +5,15 @@ import { getOrCreateMonthlyBudget } from "@/app/actions/budget";
 import CashFlowBarChart, { CashFlowLegend } from "@/components/dashboard/CashFlowBarChart";
 import PaydayHero from "@/components/dashboard/PaydayHero";
 import MonthSummary from "@/components/dashboard/MonthSummary";
-import { Button } from "@/components/ui";
+import DashboardCard from "@/components/dashboard/DashboardCard";
+import TodoCard from "@/components/dashboard/TodoCard";
+import UpcomingSubscriptions from "@/components/dashboard/UpcomingSubscriptions";
+import GoalsCard from "@/components/dashboard/GoalsCard";
+import { openGoals, pendingSummary, pickGoals, upcomingSubscriptions } from "@/lib/dashboard";
+import { getTransferTodo } from "@/lib/payday-transfer";
+import { getAccountOptions } from "@/lib/account-options";
+import { getGoalPlans } from "@/lib/goal-eta";
+import { cn } from "@/lib/utils";
 import DashboardHeader from "@/components/dashboard/DashboardHeader";
 import { getDashboardWorkNet } from "@/lib/dashboard-work-net";
 import { computeBudgetTotals } from "@/lib/budget-totals";
@@ -49,7 +57,7 @@ export default async function DashboardPage() {
   await addMonthlySalaries(userId, currentBudgetMonth, budgetRule);
   await addAutoEntries(userId, currentBudgetMonth, budgetRule);
 
-  const [monthlyBudgets, workNet, currentBudget] = await Promise.all([
+  const [monthlyBudgets, workNet, currentBudget, accounts, subscriptions, buckets] = await Promise.all([
     // 최근 6개월 예산 (막대그래프)
     prisma.monthlyBudget.findMany({
       where: { userId, month: { in: past6Months } },
@@ -57,11 +65,14 @@ export default async function DashboardPage() {
     }),
     getDashboardWorkNet(userId),
     getOrCreateMonthlyBudget(currentBudgetMonth, userId),
+    getAccountOptions(userId),
+    prisma.subscription.findMany({ where: { userId, isActive: true } }),
+    // 머니버킷 화면과 같은 순서
+    prisma.bucketList.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
   ]);
 
   // ── 헤더 ────────────────────────────────────────────────────────────────────
   const displayName = "중경";
-  const today = kstParts(new Date());
 
   // ── 월급 카드: 가장 가까운 지급일 ───────────────────────────────────────────
   const cardWorkplaces = paydayCardWorkplaces(workNet.workplaces);
@@ -73,35 +84,25 @@ export default async function DashboardPage() {
     (best, cur) => (best === null || cur.daysUntil < best.daysUntil ? cur : best),
     null
   );
-
-  let payday: {
-    month: number;
-    day: number;
-    weekday: string;
-    daysUntil: number;
-    originalLabel: string | null;
-  } | null = null;
-  if (nearest) {
-    const p = kstParts(nearest.date);
-    const o = kstParts(nearest.originalDate);
-    payday = {
-      ...p,
-      daysUntil: nearest.daysUntil,
-      originalLabel:
-        o.month === p.month && o.day === p.day
-          ? null
-          : o.month === p.month
-            ? `${o.day}일`
-            : `${o.month}월 ${o.day}일`,
-    };
-  }
+  const payday = nearest ? { ...kstParts(nearest.date), daysUntil: nearest.daysUntil } : null;
   const monthlyPay = nearest && isMonthlyWorkplace(nearest.workplace) ? nearest.workplace.monthlyNetPay : null;
   const hourlyCount = cardWorkplaces.filter((w) => !isMonthlyWorkplace(w)).length;
-  const workplaceLabel = nearest
-    ? monthlyPay === null && hourlyCount > 1
-      ? `${nearest.workplace.name} 외 ${hourlyCount - 1}곳`
-      : nearest.workplace.name
-    : "";
+  const workplaceLabel =
+    nearest && workNet.workplaces.filter((w) => w.isActive).length > 1
+      ? monthlyPay === null && hourlyCount > 1
+        ? `${nearest.workplace.name} 외 ${hourlyCount - 1}곳`
+        : nearest.workplace.name
+      : null;
+
+  // ── 할 일·구독·목표 ─────────────────────────────────────────────────────────
+  const transfer = await getTransferTodo(userId, budgetRule, accounts.map((a) => a.id));
+  const pending = pendingSummary(currentBudget.transactions);
+  const upcoming = upcomingSubscriptions(subscriptions);
+  const candidates = openGoals(buckets);
+  const plans = await getGoalPlans(userId, candidates, currentBudgetMonth);
+  const goals = pickGoals(candidates, plans).map((g) => ({ ...g, etaMonth: plans.get(g.id)?.month ?? null }));
+  const hasTodo = !!transfer || !!pending;
+  const hasLeft = hasTodo || !!payday || upcoming.length > 0 || goals.length > 0;
 
   // ── 이번 달 예산 (/budget과 같은 공용 계산) ─────────────────────────────────
   const totals = computeBudgetTotals(currentBudget.transactions);
@@ -125,10 +126,13 @@ export default async function DashboardPage() {
     return { month: monthLabel(ym), income, expense, saving };
   });
 
+  // 모바일은 한 줄(order 순), md 이상은 왼쪽·오른쪽 두 열
+  const column = "contents md:flex md:min-w-0 md:flex-col md:gap-3";
+
   return (
     <div className="px-4 py-6 md:p-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden">
       <div className="flex w-full flex-col gap-3">
-        {/* 1) 헤더 (md 이상) */}
+        {/* 헤더 (md 이상) */}
         <DashboardHeader
           title={
             <>
@@ -136,25 +140,28 @@ export default async function DashboardPage() {
               <BudgetMonthLabel month={currentBudgetMonth} budgetRule={budgetRule} />
             </>
           }
-          asOfLabel={`${today.month}월 ${today.day}일 기준`}
         />
 
-        {/* 2) 월급 카드 + 이번 달 예산 카드 */}
-        <div className="flex flex-col lg:flex-row lg:items-stretch gap-3 shrink-0">
-          {/* 근무지가 없으면(퇴사 후 등) 월급 카드 숨김 → 예산 카드가 전체 폭 */}
-          {payday && (
-            <div className="lg:w-[450px] lg:shrink-0 lg:[&>*]:h-full">
-              <PaydayHero
-                payday={payday}
-                netPay={monthlyPay ?? workNet.netPay}
-                monthly={monthlyPay !== null}
-                workHours={Math.round((workNet.totalWorkMinutes / 60) * 10) / 10}
-                workplaceLabel={workplaceLabel}
-                noRecords={monthlyPay === null && workNet.recordCount === 0 && workNet.netPay === 0}
-              />
+        <div className={cn("flex flex-col gap-3", hasLeft && "md:grid md:grid-cols-2 md:items-start")}>
+          {hasLeft && (
+            <div className={column}>
+              {hasTodo && <TodoCard transfer={transfer} pending={pending} className="order-1" />}
+              {payday && (
+                <PaydayHero
+                  payday={payday}
+                  netPay={monthlyPay ?? workNet.netPay}
+                  workplaceLabel={workplaceLabel}
+                  noRecords={monthlyPay === null && workNet.recordCount === 0 && workNet.netPay === 0}
+                  href={monthlyPay !== null ? "/asset" : undefined}
+                  className="order-3"
+                />
+              )}
+              {upcoming.length > 0 && <UpcomingSubscriptions items={upcoming} className="order-4" />}
+              {goals.length > 0 && <GoalsCard goals={goals} className="order-5" />}
             </div>
           )}
-          <div className="flex-1 min-w-0 lg:[&>*]:h-full">
+
+          <div className={column}>
             <MonthSummary
               totalIncome={totals.totalIncome}
               totalExpense={totals.totalExpense}
@@ -163,25 +170,19 @@ export default async function DashboardPage() {
               savingRate={totals.savingRate}
               month={currentBudgetMonth}
               budgetRule={budgetRule}
+              className="order-2"
             />
+            <DashboardCard className="order-6 py-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="t5 font-bold text-foreground">최근 6개월</p>
+                <CashFlowLegend />
+              </div>
+              <div className="w-full min-w-0">
+                <CashFlowBarChart data={barData} />
+              </div>
+            </DashboardCard>
           </div>
         </div>
-
-        {/* 3) 최근 6개월 */}
-        <div className="flex flex-col rounded-card bg-card p-6 shrink-0">
-          <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
-            <p className="t5 font-bold text-foreground">최근 6개월</p>
-            <CashFlowLegend />
-          </div>
-          <div className="w-full min-w-0">
-            <CashFlowBarChart data={barData} />
-          </div>
-        </div>
-
-        {/* 4) 예산 짜러 가기 */}
-        <Button as="a" href="/budget" color="primary" variant="fill" size="xlarge" display="block">
-          이번 달 예산 짜러 가기
-        </Button>
       </div>
     </div>
   );

@@ -15,14 +15,13 @@ import { runAction } from "@/lib/run-action";
 
 interface Props {
   month: string;
-  /** 고를 수 있는 두 예산 월 */
-  months: [string, string];
+  /** 고를 수 있는 예산 월 (오름차순) */
+  months: string[];
   monthName: string;
   period: string;
   accounts: AccountOption[];
   salaryAccountId: string | null;
   livingAccountId: string | null;
-  hasSalary: boolean;
   plan: TransferPlan | null;
 }
 
@@ -88,10 +87,13 @@ export default function PaydayTransfer(props: Props) {
   const showStays = !!plan && plan.stays.amount > 0;
   const hasUnassigned = !!plan && plan.unassigned.items.length > 0;
   const livingIsLast = !showStays && !hasUnassigned;
+  const hasSalary = plan?.salary != null;
+  const monthIndex = props.months.indexOf(month);
 
   function transferRow(line: TransferLine, label: string | null) {
     const count = line.items.length;
-    const summary = label
+    // 월급이 없는 달의 생활비 통장은 다른 통장처럼 항목 합계만 보인다
+    const summary = label && hasSalary
       ? `나머지 전부${count > 0 ? ` · ${count}개 항목 포함` : ""}`
       : `${count}개 항목`;
     const account = find(line.accountId);
@@ -121,14 +123,6 @@ export default function PaydayTransfer(props: Props) {
     );
   }
 
-  function notice(text: string) {
-    return (
-      <div className="px-4 py-6 text-center">
-        <p className="t7 text-fg-tertiary">{text}</p>
-      </div>
-    );
-  }
-
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3 px-1">
@@ -148,8 +142,8 @@ export default function PaydayTransfer(props: Props) {
               icon={ChevronLeft}
               variant="clear"
               iconSize={20}
-              disabled={pending || month === props.months[0]}
-              onClick={() => goTo(props.months[0])}
+              disabled={pending || monthIndex <= 0}
+              onClick={() => goTo(props.months[monthIndex - 1])}
             />
             <p className="t6 numeric min-w-[72px] text-center font-bold text-foreground" aria-live="polite">
               {props.monthName}
@@ -159,8 +153,8 @@ export default function PaydayTransfer(props: Props) {
               icon={ChevronRight}
               variant="clear"
               iconSize={20}
-              disabled={pending || month === props.months[1]}
-              onClick={() => goTo(props.months[1])}
+              disabled={pending || monthIndex >= props.months.length - 1}
+              onClick={() => goTo(props.months[monthIndex + 1])}
             />
           </div>
           <p className="t7 numeric text-fg-tertiary">{props.period}</p>
@@ -173,14 +167,12 @@ export default function PaydayTransfer(props: Props) {
               통장 고르기
             </TextButton>
           </div>
-        ) : !props.hasSalary || !plan ? (
-          notice("이 예산에 월급 항목이 없어 보낼 금액을 계산하지 않았어요.")
-        ) : (
+        ) : !plan ? null : (
           <div>
-            <Line top="월급" value={formatWon(plan.salary)} />
+            {plan.salary !== null && <Line top="월급" value={formatWon(plan.salary)} />}
             {plan.others.map((l) => transferRow(l, null))}
             {plan.living &&
-              (plan.remainder < 0 ? (
+              (plan.remainder !== null && plan.remainder < 0 ? (
                 <Line
                   last={livingIsLast}
                   account={find(plan.living.accountId)}
@@ -210,7 +202,7 @@ export default function PaydayTransfer(props: Props) {
                 last={!!plan.living && !hasUnassigned}
               />
             )}
-            {!plan.living && (
+            {!plan.living && plan.remainder !== null && (
               <Line
                 top="남는 금액"
                 bottom={
@@ -230,6 +222,9 @@ export default function PaydayTransfer(props: Props) {
                 onClick={() => setAssigning(true)}
                 last
               />
+            )}
+            {plan.salary === null && (
+              <p className="st12 px-4 py-3 text-center text-fg-tertiary">월급 항목이 없어 생활비 금액은 계산하지 않았어요</p>
             )}
           </div>
         )}

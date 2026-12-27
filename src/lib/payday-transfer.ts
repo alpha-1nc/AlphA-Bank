@@ -27,22 +27,23 @@ export interface TransferLine {
 }
 
 export interface TransferPlan {
-  salary: number;
+  /** 월급 항목이 없는 달은 null. 이때 생활비 금액은 계산하지 않는다 */
+  salary: number | null;
   /** 급여통장·생활비 통장이 아닌 통장 */
   others: TransferLine[];
   /** 급여통장에 남길 돈 */
   stays: { amount: number; items: TransferItem[] };
   unassigned: { amount: number; items: TransferItem[] };
-  /** 월급에서 다른 통장·남길 돈·미지정을 뺀 값. 음수면 그만큼 월급보다 많다 */
-  remainder: number;
-  /** 생활비 통장 이체. 급여통장과 같으면 null */
+  /** 월급에서 다른 통장·남길 돈·미지정을 뺀 값. 음수면 그만큼 월급보다 많다. 월급이 없으면 null */
+  remainder: number | null;
+  /** 생활비 통장 이체. 급여통장과 같으면 null. 월급이 없으면 연결된 항목의 합계이고, 항목이 없으면 null */
   living: TransferLine | null;
 }
 
 const total = (items: TransferItem[]) => items.reduce((sum, i) => sum + i.amount, 0);
 
 export function buildTransferPlan(input: {
-  salary: number;
+  salary: number | null;
   items: TransferItem[];
   /** 화면에 보일 순서의 계좌 id */
   accountIds: string[];
@@ -61,7 +62,9 @@ export function buildTransferPlan(input: {
     .filter((l) => l.items.length > 0 || l.checkedAmount !== null);
   const staying = on(salaryAccountId);
   const unassigned = items.filter((i) => !i.accountId || !accountIds.includes(i.accountId));
-  const remainder = salary - others.reduce((s, l) => s + l.amount, 0) - total(staying) - total(unassigned);
+  const remainder =
+    salary === null ? null : salary - others.reduce((s, l) => s + l.amount, 0) - total(staying) - total(unassigned);
+  const livingItems = on(livingAccountId);
 
   return {
     salary,
@@ -70,12 +73,12 @@ export function buildTransferPlan(input: {
     unassigned: { amount: total(unassigned), items: unassigned },
     remainder,
     living:
-      salaryAccountId === livingAccountId
+      salaryAccountId === livingAccountId || (remainder === null && livingItems.length === 0)
         ? null
         : {
             accountId: livingAccountId,
-            amount: Math.max(0, remainder),
-            items: on(livingAccountId),
+            amount: remainder === null ? total(livingItems) : Math.max(0, remainder),
+            items: livingItems,
             checkedAmount: checked(livingAccountId),
           },
   };
@@ -88,10 +91,10 @@ export function transferChange(line: Pick<TransferLine, "amount" | "checkedAmoun
   return `${Math.abs(diff).toLocaleString("ko-KR")}원 더 ${diff > 0 ? "보내야 해요" : "보냈어요"}`;
 }
 
-/** 가장 최근에 지급일이 지난(당일 포함) 월급제 급여의 예산 월. 없으면 현재 예산 월 */
-export async function getPaydayMonth(userId: string, rule: BudgetRule, now: Date = new Date()): Promise<string> {
+/** 지급일이 지난(당일 포함) 가장 최근 월급제 급여의 예산 월. 없으면 null */
+export async function getPaidSalaryMonth(userId: string, rule: BudgetRule, now: Date = new Date()): Promise<string | null> {
   const lines = await prisma.cashFlow.findMany({
-    where: { monthlyBudget: { userId }, workplace: { type: WORKPLACE_TYPE.MONTHLY } },
+    where: { type: "INCOME", monthlyBudget: { userId }, workplace: { type: WORKPLACE_TYPE.MONTHLY } },
     select: { monthlyBudget: { select: { month: true } }, workplace: { select: { paydayOfMonth: true } } },
   });
   const today = formatKstDateKey(now);
@@ -99,37 +102,25 @@ export async function getPaydayMonth(userId: string, rule: BudgetRule, now: Date
     .filter((l) => salaryPaydayKey(l.monthlyBudget.month, l.workplace!.paydayOfMonth, rule) <= today)
     .map((l) => l.monthlyBudget.month)
     .sort();
-  return paid[paid.length - 1] ?? getCurrentBudgetMonth(rule, now);
-}
-
-async function hasSalary(userId: string, month: string): Promise<boolean> {
-  return !!(await prisma.cashFlow.count({
-    where: { type: "INCOME", monthlyBudget: { userId, month }, workplace: { type: WORKPLACE_TYPE.MONTHLY } },
-  }));
+  return paid[paid.length - 1] ?? null;
 }
 
 /**
- * 월급날 이체에서 고를 수 있는 두 달과 보여줄 달. `requested` 가 두 달 밖이면 기본 달.
- * 기본은 지급일이 지난 달이고, 거기 월급이 없고 다음 달에 있으면 다음 달.
+ * 월급날 이체에서 고를 수 있는 달(오름차순)과 보여줄 달.
+ * 기본은 현재 예산 월이고, `requested`(알림·대시보드 할 일)가 고를 수 있는 달이면 그 달.
+ * 최근 지급된 월급이 지난 예산 월이면 그 달도 고를 수 있다.
  */
 export async function getTransferMonths(
   userId: string,
   rule: BudgetRule,
   requested?: string,
   now: Date = new Date()
-): Promise<{ months: [string, string]; month: string }> {
-  await addMonthlySalaries(userId, getCurrentBudgetMonth(rule, now), rule, now);
-  const paid = await getPaydayMonth(userId, rule, now);
-  const next = shiftMonth(paid, 1);
-  let month = requested === paid || requested === next ? requested : undefined;
-  if (!month) {
-    month = paid;
-    if (!(await hasSalary(userId, paid))) {
-      await addMonthlySalaries(userId, next, rule, now);
-      if (await hasSalary(userId, next)) month = next;
-    }
-  }
-  return { months: [paid, next], month };
+): Promise<{ months: string[]; month: string }> {
+  const current = getCurrentBudgetMonth(rule, now);
+  await addMonthlySalaries(userId, current, rule, now);
+  const paid = await getPaidSalaryMonth(userId, rule, now);
+  const months = [...(paid && paid < current ? [paid] : []), current, shiftMonth(current, 1)];
+  return { months, month: requested && months.includes(requested) ? requested : current };
 }
 
 /** 예산 월의 지출·저축 항목과 월급. 월급 항목이 없으면 salary 는 null */
@@ -162,7 +153,7 @@ export async function getTransferSource(userId: string, month: string, rule: Bud
   return { salary: salaryRows.length ? salaryRows.reduce((s, r) => s + r.amount, 0) : null, items };
 }
 
-/** 통장이 정해졌고 월급이 있을 때의 이체 계획. 아니면 null */
+/** 통장이 정해졌을 때의 이체 계획. 아니면 null */
 export async function getTransferPlan(userId: string, month: string, rule: BudgetRule, accountIds: string[]) {
   const [setting, source, checks] = await Promise.all([
     prisma.paydaySetting.findUnique({ where: { userId } }),
@@ -170,7 +161,7 @@ export async function getTransferPlan(userId: string, month: string, rule: Budge
     prisma.transferCheck.findMany({ where: { userId, budgetMonth: month } }),
   ]);
   const { salaryAccountId, livingAccountId } = setting ?? {};
-  if (!salaryAccountId || !livingAccountId || source.salary === null) return null;
+  if (!salaryAccountId || !livingAccountId) return null;
   return buildTransferPlan({
     salary: source.salary,
     items: source.items,
@@ -179,4 +170,23 @@ export async function getTransferPlan(userId: string, month: string, rule: Budge
     livingAccountId,
     checks,
   });
+}
+
+/** 아직 보낼 돈이 있는 통장 수. 체크한 뒤 금액이 늘어난 통장도 센다 */
+export function countTransfersToSend(plan: TransferPlan): number {
+  return [...plan.others, ...(plan.living ? [plan.living] : [])].filter((l) => l.amount > (l.checkedAmount ?? 0)).length;
+}
+
+/** 가장 최근 지급된 월급의 이체 중 남은 것. 지급된 월급이 없거나, 통장을 안 정했거나, 다 보냈으면 null */
+export async function getTransferTodo(
+  userId: string,
+  rule: BudgetRule,
+  accountIds: string[],
+  now: Date = new Date()
+): Promise<{ month: string; count: number } | null> {
+  const month = await getPaidSalaryMonth(userId, rule, now);
+  if (!month) return null;
+  const plan = await getTransferPlan(userId, month, rule, accountIds);
+  const count = plan ? countTransfersToSend(plan) : 0;
+  return count > 0 ? { month, count } : null;
 }

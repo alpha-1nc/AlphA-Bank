@@ -28,9 +28,11 @@ import { addSubscription, updateSubscription } from "@/app/actions/subscription"
 import { addAutoEntries } from "@/lib/auto-entries";
 import {
   buildTransferPlan,
-  getPaydayMonth,
+  countTransfersToSend,
+  getPaidSalaryMonth,
   getTransferMonths,
   getTransferPlan,
+  getTransferTodo,
   transferChange,
   type TransferItem,
 } from "@/lib/payday-transfer";
@@ -262,7 +264,7 @@ describe("이체 체크와 미지정", () => {
     await savePaydayAccounts(pay, live);
     const plan = () => getTransferPlan(JK_USER_ID, "2027-02", rule, ids);
     await addCashFlow({ monthlyBudgetId: await budgetId("2027-02"), type: "INCOME", title: "이월", amount: 9 });
-    expect(await plan()).toBeNull(); // 월급 항목이 없으면 계산하지 않는다
+    expect(await plan()).toMatchObject({ salary: null, remainder: null }); // 월급제 급여가 아니면 월급이 아니다
 
     await salary("2027-02");
     await add("2027-02", { accountId: save, amount: 300 });
@@ -290,15 +292,15 @@ describe("이체 체크와 미지정", () => {
   });
 });
 
-describe("보여줄 예산 월", () => {
-  it("지급일이 지난 가장 최근 월급의 예산 월, 당일 포함. 없으면 현재 예산 월", async () => {
+describe("지급된 월급의 예산 월", () => {
+  it("지급일이 지난 가장 최근 월급의 예산 월, 당일 포함. 없으면 null", async () => {
     today("2027-03", 9); // 3/10 지급 전
-    expect(await getPaydayMonth(JK_USER_ID, rule)).toBe("2027-03");
+    expect(await getPaidSalaryMonth(JK_USER_ID, rule)).toBeNull();
     await salary("2027-02");
     await salary("2027-03");
-    expect(await getPaydayMonth(JK_USER_ID, rule)).toBe("2027-02");
+    expect(await getPaidSalaryMonth(JK_USER_ID, rule)).toBe("2027-02");
     today("2027-03", 10);
-    expect(await getPaydayMonth(JK_USER_ID, rule)).toBe("2027-03");
+    expect(await getPaidSalaryMonth(JK_USER_ID, rule)).toBe("2027-03");
   });
 
   it("기준일이 25일이면 그 기간 안의 월급일", () => {
@@ -311,29 +313,92 @@ describe("보여줄 예산 월", () => {
 
 describe("처음 보여줄 달", () => {
   const months = (requested?: string) => getTransferMonths(JK_USER_ID, rule, requested);
+  const current = { months: ["2027-02", "2027-03"], month: "2027-02" };
 
-  it("기본 달에 월급이 없고 다음 달에 있으면 다음 달", async () => {
-    today("2027-02", 5);
-    await prisma.workplace.create({
-      data: {
-        userId: JK_USER_ID,
-        name: "회사",
-        type: "MONTHLY",
-        paydayOfMonth: 10,
-        monthlyNetPay: 1000,
-        salaryStartMonth: "2027-03",
-      },
-    });
-    expect(await months()).toEqual({ months: ["2027-02", "2027-03"], month: "2027-03" });
-    expect((await months("2027-02")).month).toBe("2027-02");
-    expect((await months("2027-09")).month).toBe("2027-03");
+  it("월급이 없어도, 다음 달 월급이 일찍 들어와 있어도 현재 예산 월", async () => {
+    expect(await months()).toEqual(current);
+    await salary("2027-03");
+    expect(await months()).toEqual(current);
+    expect((await months("2027-03")).month).toBe("2027-03");
+    expect((await months("2027-09")).month).toBe("2027-02");
   });
 
-  it("기본 달에 월급이 있거나 둘 다 없으면 기본 달", async () => {
-    expect((await months()).month).toBe("2027-02");
+  it("최근 지급된 월급이 지난 예산 월이면 요청했을 때만 그 달을 연다", async () => {
     await salary("2027-02");
-    await salary("2027-03");
-    expect((await months()).month).toBe("2027-02");
+    today("2027-03", 5); // 3월 월급 지급 전
+    expect(await months()).toEqual({ months: ["2027-02", "2027-03", "2027-04"], month: "2027-03" });
+    expect((await months("2027-02")).month).toBe("2027-02");
+  });
+});
+
+describe("월급 항목이 없는 달", () => {
+  async function setup() {
+    const [pay, live, save] = [await account("급여"), await account("생활"), await account("저축")];
+    await savePaydayAccounts(pay, live);
+    return { pay, live, save, plan: () => getTransferPlan(JK_USER_ID, "2027-02", rule, [pay, live, save]) };
+  }
+
+  it("통장별 합계·남길 돈·미지정을 계산하고 생활비 금액은 계산하지 않는다", async () => {
+    const { pay, live, save, plan } = await setup();
+    await add("2027-02", { accountId: save, amount: 300 });
+    await add("2027-02", { accountId: save, amount: 20, title: "적금" });
+    await add("2027-02", { accountId: pay, amount: 100 });
+    await add("2027-02", { amount: 70 });
+    expect(await plan()).toMatchObject({
+      salary: null,
+      remainder: null,
+      living: null,
+      others: [{ accountId: save, amount: 320 }],
+      stays: { amount: 100 },
+      unassigned: { amount: 70 },
+    });
+
+    await add("2027-02", { accountId: live, amount: 50 });
+    expect((await plan())!.living).toMatchObject({ accountId: live, amount: 50 });
+  });
+
+  it("통장별 완료 체크를 할 수 있고, 월급이 생기면 더 보낼 금액을 알려준다", async () => {
+    const { live, save, plan } = await setup();
+    await add("2027-02", { accountId: save, amount: 300 });
+    await add("2027-02", { accountId: live, amount: 50 });
+    expect((await setTransferDone("2027-02", save, true)).success).toBe(true);
+    expect((await setTransferDone("2027-02", live, true)).success).toBe(true);
+    expect((await plan())!.others[0].checkedAmount).toBe(300);
+    await salary("2027-02");
+    expect(transferChange((await plan())!.living!)).toBe("650원 더 보내야 해요");
+  });
+});
+
+describe("대시보드의 보낼 통장", () => {
+  it("보낼 돈이 남은 통장만 센다. 체크 뒤 늘어난 통장은 세고 더 보낸 통장은 뺀다", () => {
+    const line = (amount: number, checkedAmount: number | null) => ({ accountId: "a", items: [], amount, checkedAmount });
+    const plan = buildTransferPlan({
+      salary: 0,
+      items: [],
+      accountIds: [],
+      salaryAccountId: "pay",
+      livingAccountId: "pay",
+      checks: [],
+    });
+    const others = [line(100, null), line(100, 100), line(150, 100), line(50, 100), line(0, null)];
+    expect(countTransfersToSend({ ...plan, others })).toBe(2);
+    expect(countTransfersToSend({ ...plan, others, living: line(10, null) })).toBe(3);
+  });
+
+  it("최근 지급된 월급의 예산 월 기준이고, 통장을 안 정했거나 다 보냈으면 없다", async () => {
+    const [pay, live, save] = [await account("급여"), await account("생활"), await account("저축")];
+    const todo = () => getTransferTodo(JK_USER_ID, rule, [pay, live, save]);
+    await salary("2027-02");
+    await add("2027-02", { accountId: save, amount: 300 });
+    expect(await todo()).toBeNull(); // 통장 미설정
+    await savePaydayAccounts(pay, live);
+    expect(await todo()).toEqual({ month: "2027-02", count: 2 });
+
+    today("2027-03", 5); // 다음 월급 전까지는 2월
+    expect((await todo())!.month).toBe("2027-02");
+    await setTransferDone("2027-02", save, true);
+    await setTransferDone("2027-02", live, true);
+    expect(await todo()).toBeNull();
   });
 });
 
