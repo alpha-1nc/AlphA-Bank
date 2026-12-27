@@ -8,6 +8,7 @@ import { CircleCheck } from "@/components/CircleCheck";
 import { CASHFLOW_SECTIONS, SECTION_LABELS, getCategoryLabel, type CashFlowSection } from "@/lib/cashflow-categories";
 import { cn } from "@/lib/utils";
 import { formatWon } from "@/lib/format-money";
+import { executionLabel } from "@/lib/execution-label";
 import { SortControl, useSortState, type SortOption } from "@/components/SortControl";
 import IconOnlySheet from "./IconOnlySheet";
 import CashFlowIcon from "./CashFlowIcon";
@@ -67,14 +68,18 @@ function CashFlowRow({
       className={cn(pending && "opacity-70")}
       /* 알바 동기화 항목은 금액·제목을 근무에서만 수정 → 탭하면 아이콘 전용 시트 */
       onClick={onEdit}
-      left={<CashFlowIcon stored={item.emoji} title={item.title} type={item.type} />}
+      left={
+        <span className={cn("flex", done && "opacity-60")}>
+          <CashFlowIcon stored={item.emoji} title={item.title} type={item.type} />
+        </span>
+      }
       contents={
         <div className="flex min-w-0 items-center gap-3">
           <ListRow.Texts
             type="2RowTypeA"
             className="min-w-0 flex-1"
             top={
-              <span className={cn(done && "line-through text-fg-disabled")}>
+              <span className={cn(done && "line-through text-foreground/65")}>
                 {item.title}
                 {item.repeating && (
                   <Repeat className="ml-1 inline-block h-3.5 w-3.5 align-[-2px] text-fg-tertiary" aria-label="매달 반복" />
@@ -82,7 +87,7 @@ function CashFlowRow({
               </span>
             }
             bottom={
-              <span className={cn("flex min-w-0 gap-1", done && "text-fg-disabled")}>
+              <span className="flex min-w-0 gap-1">
                 <span className="shrink-0">{infoLine}</span>
                 {item.bucketName && <span className="min-w-0 truncate">· {item.bucketName}</span>}
               </span>
@@ -90,7 +95,7 @@ function CashFlowRow({
           />
           <ListRow.Texts
             type="Right1RowTypeA"
-            className="shrink-0"
+            className={cn("shrink-0", done && "[&_.numeric]:text-foreground/65")}
             top={
               <span className={cn("numeric", done ? "line-through text-fg-disabled" : SECTION_COLORS[section])}>
                 {section === "INCOME" ? "+" : "-"}
@@ -196,7 +201,9 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
           <div key={groupType} className="flex flex-col gap-3">
             <div className="flex items-baseline gap-2">
               <h3 className="t5 font-bold text-foreground">{label}</h3>
-              <span className="t7 numeric text-fg-tertiary">{items.length}</span>
+              <span className="t7 numeric text-fg-tertiary">
+                {groupType === "INCOME" ? items.length : executionLabel(items.length, items.filter((c) => c.isCompleted).length)}
+              </span>
             </div>
             {items.length === 0 ? (
               <div className="rounded-card bg-card px-4 py-6 text-center">
