@@ -33,6 +33,7 @@ import {
   getTransferMonths,
   getTransferPlan,
   getTransferTodo,
+  isTransferComplete,
   transferChange,
   type TransferItem,
 } from "@/lib/payday-transfer";
@@ -244,6 +245,51 @@ describe("이체 금액 계산", () => {
     expect(transferChange({ amount: 1000, checkedAmount: null })).toBeNull();
     const emptied = buildTransferPlan({ ...base, items: [], checks: [{ accountId: "save", amount: 300 }] });
     expect(emptied.others).toMatchObject([{ accountId: "save", amount: 0, checkedAmount: 300 }]);
+  });
+});
+
+describe("이체 완료 판단", () => {
+  const item = (accountId: string | null, amount: number): TransferItem => ({
+    id: `${accountId}${amount}`,
+    type: "EXPENSE",
+    emoji: null,
+    title: "항목",
+    amount,
+    accountId,
+    billingDate: null,
+  });
+  /** 저축 300, 생활비 700 을 보낸다 */
+  const plan = (checks: [string, number][], items = [item("save", 300)], salary: number | null = 1000) =>
+    isTransferComplete(
+      buildTransferPlan({
+        salary,
+        items,
+        accountIds: ["pay", "live", "save"],
+        salaryAccountId: "pay",
+        livingAccountId: "live",
+        checks: checks.map(([accountId, amount]) => ({ accountId, amount })),
+      }),
+    );
+  const all: [string, number][] = [["save", 300], ["live", 700]];
+
+  it("마지막 통장까지 체크하면 끝, 하나라도 안 했거나 풀면 아니다", () => {
+    expect(plan(all)).toBe(true);
+    expect(plan([["save", 300]])).toBe(false);
+    expect(plan([])).toBe(false);
+  });
+
+  it("더 보낼 금액이 생기면 아니다. 줄어든 것은 끝난 것으로 본다", () => {
+    expect(plan(all, [item("save", 400)])).toBe(false);
+    expect(plan(all, [item("save", 200), item("pay", 100)])).toBe(true);
+  });
+
+  it("통장 미지정 항목이 남으면 아니다", () => {
+    expect(plan([["save", 300], ["live", 600]], [item("save", 300), item(null, 100)])).toBe(false);
+  });
+
+  it("보낼 통장이 없으면 아니다", () => {
+    expect(plan([], [], null)).toBe(false);
+    expect(plan([], [item("pay", 1000)])).toBe(false);
   });
 });
 

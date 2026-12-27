@@ -177,6 +177,12 @@ export function countTransfersToSend(plan: TransferPlan): number {
   return [...plan.others, ...(plan.living ? [plan.living] : [])].filter((l) => l.amount > (l.checkedAmount ?? 0)).length;
 }
 
+/** 보낼 통장이 있고 모두 체크했으면 true. 더 보낼 금액이나 통장 미지정 항목이 남아 있으면 false */
+export function isTransferComplete(plan: TransferPlan): boolean {
+  const lines = [...plan.others, ...(plan.living ? [plan.living] : [])];
+  return lines.some((l) => l.amount > 0) && countTransfersToSend(plan) === 0 && plan.unassigned.items.length === 0;
+}
+
 /** 가장 최근 지급된 월급의 이체 중 남은 것. 지급된 월급이 없거나, 통장을 안 정했거나, 다 보냈으면 null */
 export async function getTransferTodo(
   userId: string,

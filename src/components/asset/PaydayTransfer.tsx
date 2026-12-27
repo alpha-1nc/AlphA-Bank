@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { AccountList, AccountLogo } from "@/components/AccountPicker";
 import CashFlowIcon from "@/app/budget/CashFlowIcon";
 import { BottomSheet, IconButton, ListRow, TextButton, useToast } from "@/components/ui";
@@ -11,8 +11,9 @@ import { assignAccounts } from "@/app/actions/budget";
 import { savePaydayAccounts, setTransferDone } from "@/app/actions/payday";
 import type { AccountOption } from "@/lib/account-options";
 import { formatWon } from "@/lib/format-money";
-import { transferChange, type TransferItem, type TransferLine, type TransferPlan } from "@/lib/payday-transfer";
+import { isTransferComplete, transferChange, type TransferItem, type TransferLine, type TransferPlan } from "@/lib/payday-transfer";
 import { runAction } from "@/lib/run-action";
+import { cn } from "@/lib/utils";
 
 interface Props {
   month: string;
@@ -72,16 +73,21 @@ export default function PaydayTransfer(props: Props) {
   const [settingOpen, setSettingOpen] = useState(false);
   const [detail, setDetail] = useState<{ title: string; items: TransferItem[] } | null>(null);
   const [assigning, setAssigning] = useState(false);
+  /** 이 화면에서 방금 마지막 체크를 했을 수 있는 달. 다시 들어오면 비어 있어 등장 효과가 없다 */
+  const [justChecked, setJustChecked] = useState<string | null>(null);
   const configured = !!salaryAccountId && !!livingAccountId;
+  const complete = !!plan && isTransferComplete(plan);
   const find = (id: string | null) => accounts.find((a) => a.id === id);
 
   function toggle(line: TransferLine, done: boolean) {
+    setJustChecked(done && !complete ? month : null);
     startTransition(async () => {
-      await runAction(openToast, () => setTransferDone(month, line.accountId, done));
+      if (!(await runAction(openToast, () => setTransferDone(month, line.accountId, done)))) setJustChecked(null);
     });
   }
 
   function goTo(target: string) {
+    setJustChecked(null);
     startTransition(() => router.replace(`/asset?month=${target}`, { scroll: false }));
   }
 
@@ -127,7 +133,15 @@ export default function PaydayTransfer(props: Props) {
       <div className="flex items-center justify-between gap-3">
         <h2 className="t4 font-bold text-foreground">월급날 이체</h2>
         {configured && (
-          <TextButton size="small" variant="clear" className="shrink-0 text-primary" onClick={() => setSettingOpen(true)}>
+          <TextButton
+            size="small"
+            variant="clear"
+            className="shrink-0 text-primary"
+            onClick={() => {
+              setJustChecked(null);
+              setSettingOpen(true);
+            }}
+          >
             통장 설정
           </TextButton>
         )}
@@ -218,12 +232,26 @@ export default function PaydayTransfer(props: Props) {
                 top={`통장 미지정 ${plan.unassigned.items.length}개`}
                 bottom="눌러서 통장 정하기"
                 value={formatWon(plan.unassigned.amount)}
-                onClick={() => setAssigning(true)}
+                onClick={() => {
+                  setJustChecked(null);
+                  setAssigning(true);
+                }}
                 last
               />
             )}
             {plan.salary === null && (
               <p className="st12 px-4 py-3 text-center text-fg-tertiary">월급 항목이 없어 생활비 금액은 계산하지 않았어요</p>
+            )}
+            {complete && (
+              <div
+                role="status"
+                className={cn("flex flex-col items-center gap-2 px-4 py-5 text-center", justChecked === month && "done-enter")}
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-white">
+                  <Check className="h-6 w-6" strokeWidth={3} aria-hidden />
+                </span>
+                <p className="t6 font-bold text-foreground">{Number(month.slice(5))}월 이체를 모두 끝냈어요</p>
+              </div>
             )}
           </div>
         )}

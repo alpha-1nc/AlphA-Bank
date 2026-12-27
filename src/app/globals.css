@@ -391,6 +391,17 @@
   }
 }
 
+/* 월급날 이체를 끝낸 순간의 등장 효과 */
+@media (prefers-reduced-motion: no-preference) {
+  .done-enter {
+    animation: done-enter 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  @keyframes done-enter {
+    from { opacity: 0; transform: translateY(8px) scale(0.92); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
 /* 숫자 입력 스피너(위아래 화살표) 전역 제거 */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
