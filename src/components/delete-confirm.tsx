@@ -4,8 +4,8 @@ import { ConfirmDialog } from "@/components/ui";
 export const DELETE_CONFIRM_BUTTONS = {
   confirmButton: (
     <ConfirmDialog.ConfirmButton color="danger" variant="fill">
-      삭제
+      삭제하기
     </ConfirmDialog.ConfirmButton>
   ),
-  cancelButton: "취소",
+  cancelButton: "닫기",
 };
