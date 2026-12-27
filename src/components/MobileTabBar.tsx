@@ -145,20 +145,30 @@ export default function MobileTabBar() {
         onClose={() => setSheetOpen(false)}
         header={<BottomSheet.Header>전체</BottomSheet.Header>}
       >
-        <div>
-          {SHEET_ITEMS.map(({ href, label, icon: Icon }) => (
-            <ListRow
-              key={href}
-              withTouchEffect
-              border="none"
-              onClick={() => {
-                setSheetOpen(false);
-                router.push(href);
-              }}
-              left={<Icon className="h-6 w-6 text-fg-secondary" aria-hidden />}
-              contents={<ListRow.Texts type="1RowTypeA" top={label} />}
-            />
-          ))}
+        {/* 시트 본문의 px-6 을 상쇄해 행의 좌우 여백(24)이 제목과 맞게 한다 */}
+        <div className="-mx-6">
+          {SHEET_ITEMS.map(({ href, label, icon: Icon }) => {
+            const active = isActive(pathname, href);
+            return (
+              <ListRow
+                key={href}
+                withTouchEffect
+                border="none"
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  setSheetOpen(false);
+                  router.push(href);
+                }}
+                left={<Icon className={cn("h-6 w-6", active ? "text-primary" : "text-fg-secondary")} aria-hidden />}
+                contents={
+                  <ListRow.Texts
+                    type="1RowTypeA"
+                    top={active ? <span className="text-primary">{label}</span> : label}
+                  />
+                }
+              />
+            );
+          })}
           <div className="mx-6 my-2 h-px bg-divider" aria-hidden />
           <ListRow
             withTouchEffect
