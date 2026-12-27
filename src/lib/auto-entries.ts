@@ -19,6 +19,7 @@ export interface RepeatFields {
   title: string;
   amount: number;
   accountId: string | null;
+  bucketId: string | null;
 }
 
 const pickFields = (v: RepeatFields): RepeatFields => ({
@@ -28,6 +29,7 @@ const pickFields = (v: RepeatFields): RepeatFields => ({
   title: v.title,
   amount: v.amount,
   accountId: v.accountId,
+  bucketId: v.bucketId,
 });
 
 /** 예산 월 기간 안의 결제일 "YYYY-MM-DD". 없는 날짜는 말일. 등록일 전 결제는 뺀다 */
@@ -252,6 +254,39 @@ export async function applyAccountForward(tx: Tx, recurringId: string, month: st
     },
     data: { accountId },
   });
+}
+
+/**
+ * 반복 저축의 연결 목표를 `month` 와 그 이후에 적용한다. 범위는 통장과 같다.
+ * 연결이 바뀐 이후 달 항목(바뀌기 전 상태)을 돌려준다. 적립 기록은 호출한 쪽이 맞춘다
+ */
+export async function applyGoalForward(tx: Tx, recurringId: string, month: string, bucketId: string | null) {
+  const rule = await tx.recurring.findUniqueOrThrow({
+    where: { id: recurringId },
+    include: { versions: { orderBy: { fromMonth: "desc" } } },
+  });
+  const base = rule.versions.find((v) => v.fromMonth <= month);
+  if (base?.type === "SAVING") {
+    const data = { ...pickFields(base), bucketId };
+    await tx.recurringVersion.upsert({
+      where: { recurringId_fromMonth: { recurringId, fromMonth: month } },
+      create: { ...data, recurringId, fromMonth: month },
+      update: data,
+    });
+  }
+  await tx.recurringVersion.updateMany({
+    where: { recurringId, type: "SAVING", fromMonth: { gt: month } },
+    data: { bucketId },
+  });
+  const later = await tx.cashFlow.findMany({
+    where: {
+      recurringId,
+      type: "SAVING",
+      monthlyBudget: { month: { gt: month, ...(rule.endMonth ? { lt: rule.endMonth } : {}) } },
+    },
+  });
+  await tx.cashFlow.updateMany({ where: { id: { in: later.map((l) => l.id) } }, data: { bucketId } });
+  return later;
 }
 
 /** 구독의 통장을 바꾸고 현재와 이후 예산 월의 연결 항목에 적용한다. 지워진 구독이면 아무것도 안 한다 */

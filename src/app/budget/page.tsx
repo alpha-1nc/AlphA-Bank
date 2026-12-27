@@ -32,15 +32,21 @@ export default async function BudgetPage({
   const salaryWorkplaceIds = await addMonthlySalaries(userId, month, budgetRule);
   await addAutoEntries(userId, month, budgetRule);
   const budget = await getOrCreateMonthlyBudget(month, userId);
-  const [repeating, importCandidates, accounts] = await Promise.all([
+  const [repeating, importCandidates, accounts, buckets] = await Promise.all([
     repeatingIds(userId, month),
     getImportCandidates(userId, month),
     getAccountOptions(userId),
+    prisma.bucketList.findMany({
+      where: { userId },
+      select: { id: true, title: true, targetAmount: true },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
   const transactions = budget.transactions.map((t) => ({
     ...t,
     repeating: !!t.recurringId && repeating.has(t.recurringId),
     fromSubscription: !!t.subscriptionId,
+    bucketName: buckets.find((b) => b.id === t.bucketId)?.title ?? null,
     salaryLabel: t.workplaceId && salaryWorkplaceIds.has(t.workplaceId) ? salaryLabel(month) : null,
   }));
 
@@ -62,6 +68,7 @@ export default async function BudgetPage({
         transactions={transactions}
         canRepeat={month >= defaultMonth}
         accounts={accounts}
+        goals={buckets.filter((b) => b.targetAmount > 0).map((b) => ({ id: b.id, title: b.title }))}
         toolbarLeft={<ImportPreviousMonthButton currentMonth={month} candidates={importCandidates} />}
       />
     </div>

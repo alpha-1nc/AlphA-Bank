@@ -16,6 +16,7 @@ import { getCurrentBudgetMonth, isValidMonth } from "@/lib/budget-period";
 import {
   applyAccountForward,
   applyForward,
+  applyGoalForward,
   getImportCandidates,
   setSubscriptionAccount,
   startRepeat,
@@ -23,6 +24,7 @@ import {
   type RepeatFields,
 } from "@/lib/auto-entries";
 import { ownAccountId } from "@/lib/account-options";
+import { ownBucketId, releaseContribution, syncContribution } from "@/lib/bucket-contributions";
 
 export interface AddCashFlowData {
   /** 섹션: INCOME | EXPENSE | SAVING */
@@ -37,6 +39,8 @@ export interface AddCashFlowData {
   repeat?: boolean;
   /** 월급날 보내둘 통장 */
   accountId?: string | null;
+  /** 연결할 목표. 저축만 */
+  bucketId?: string | null;
 }
 
 /** 반복 항목을 고치거나 지울 때의 범위 */
@@ -99,6 +103,8 @@ export interface UpdateCashFlowData {
   scope?: RepeatScope;
   /** 월급날 보내둘 통장. null 이면 미지정, 생략하면 그대로 */
   accountId?: string | null;
+  /** 연결할 목표. 저축만. null 이면 끊고, 생략하면 그대로 */
+  bucketId?: string | null;
 }
 
 const NOT_FOUND = "내역을 찾을 수 없어요. 새로고침해 주세요.";
@@ -107,6 +113,7 @@ const LINKED = "근무 기록에서 만든 항목이라 여기서는 바꿀 수 
 function revalidateBudget() {
   revalidatePath("/budget");
   revalidatePath("/asset");
+  revalidatePath("/bucket");
   revalidatePath("/");
 }
 
@@ -204,23 +211,40 @@ export async function updateCashFlow(id: string, data: UpdateCashFlowData) {
     const accountChanged = accountId !== row.accountId;
     const accountForward =
       !past && !!repeatId && !turnOff && !detach && accountChanged && (forward || !changed);
+    // 목표도 통장과 같은 규칙으로 이후에 적용한다
+    let bucketId = row.bucketId;
+    if (next.type !== "SAVING") bucketId = null;
+    else if (data.bucketId !== undefined && data.bucketId !== row.bucketId) {
+      bucketId = await ownBucketId(row.monthlyBudget.userId, data.bucketId);
+    }
+    const bucketChanged = bucketId !== row.bucketId;
+    const goalForward =
+      !past && !!repeatId && !turnOff && !detach && next.type === "SAVING" && bucketChanged && (forward || !changed);
     const edited = changed && !forward && !!(repeatId || row.subscriptionId);
 
-    await prisma.$transaction(async (tx) => {
-      await tx.cashFlow.update({
+    const goalSkipped = await prisma.$transaction(async (tx) => {
+      const saved = await tx.cashFlow.update({
         where: { id },
-        data: { ...changes, accountId, ...(edited ? { isEdited: true } : {}), ...(detach ? { recurringId: null } : {}) },
+        data: { ...changes, accountId, bucketId, ...(edited ? { isEdited: true } : {}), ...(detach ? { recurringId: null } : {}) },
       });
-      if (forward) await applyForward(tx, repeatId, month, changes);
+      // 저축이 아니게 바꾸면 이후 달의 연결도 끊는다
+      if (forward) {
+        await applyForward(tx, repeatId, month, changes.type && next.type !== "SAVING" ? { ...changes, bucketId: null } : changes);
+      }
       if (accountForward) await applyAccountForward(tx, repeatId, month, accountId);
       if (turnOff) await stopRepeat(tx, repeatId, month);
-      if (turnOn) await startRepeat(tx, row.monthlyBudget.userId, month, { ...next, accountId });
+      const later = goalForward ? await applyGoalForward(tx, repeatId, month, bucketId) : [];
+      if (turnOn) await startRepeat(tx, row.monthlyBudget.userId, month, { ...next, accountId, bucketId });
+      for (const item of [saved, ...later]) await syncContribution(tx, item.id);
+      // 이미 집행한 항목에 처음 연결하면 더하지 않는다
+      return !!bucketId && [{ ...saved, bucketId: row.bucketId }, ...later].some((i) => i.isCompleted && !i.bucketId);
     });
     // 구독 항목의 통장을 바꾸면 구독의 통장도 바뀐다
     if (row.subscriptionId && accountChanged && next.type !== "INCOME") {
       await setSubscriptionAccount(row.monthlyBudget.userId, row.subscriptionId, accountId, await getBudgetRule());
     }
     revalidateBudget();
+    return { goalSkipped };
   });
 }
 
@@ -249,6 +273,7 @@ export async function addCashFlow(data: AddCashFlowData) {
 
     if (data.repeat) await assertCanRepeat(normalized.type, budget.month);
     const accountId = normalized.type === "INCOME" ? null : await ownAccountId(userId, data.accountId);
+    const bucketId = normalized.type === "SAVING" ? await ownBucketId(userId, data.bucketId) : null;
     await prisma.$transaction(async (tx) => {
       const item = await tx.cashFlow.create({
         data: {
@@ -259,6 +284,7 @@ export async function addCashFlow(data: AddCashFlowData) {
           amount: data.amount,
           monthlyBudgetId: data.monthlyBudgetId,
           accountId,
+          bucketId,
         },
       });
       if (data.repeat) await startRepeat(tx, userId, budget.month, item);
@@ -270,7 +296,14 @@ export async function addCashFlow(data: AddCashFlowData) {
 export async function toggleCashFlow(id: string, currentStatus: boolean) {
   return guard("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
     await findMine(id);
-    await prisma.cashFlow.update({ where: { id }, data: { isCompleted: !currentStatus } });
+    await prisma.$transaction(async (tx) => {
+      // 이미 바뀐 상태면 아무것도 하지 않아 겹친 요청은 한 번만 반영된다
+      const { count } = await tx.cashFlow.updateMany({
+        where: { id, isCompleted: currentStatus },
+        data: { isCompleted: !currentStatus },
+      });
+      if (count === 1) await syncContribution(tx, id, !currentStatus);
+    });
     revalidateBudget();
   });
 }
@@ -283,6 +316,7 @@ export async function deleteCashFlow(id: string, scope: RepeatScope = "this") {
     const repeatId = scope === "forward" && !(await isPastMonth(month)) ? await activeRepeatId(row, month) : null;
     await prisma.$transaction(async (tx) => {
       if (repeatId) await stopRepeat(tx, repeatId, month);
+      await releaseContribution(tx, id);
       await tx.cashFlow.delete({ where: { id } });
     });
     revalidateBudget();

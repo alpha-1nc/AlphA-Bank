@@ -33,6 +33,8 @@ export interface BucketItem {
   /** YYYY-MM-DD */
   completedAt: string | null;
   imageUrl: string | null;
+  /** 연결된 매달 반복 저축의 합과 달성 예상 월 "YYYY-MM" */
+  plan: { monthly: number; month: string } | null;
 }
 
 function todayLocalYMD(): string {
@@ -297,6 +299,11 @@ function BucketRow({ bucket }: { bucket: BucketItem }) {
             size="normal"
             color={done ? "var(--tk-positive)" : undefined}
           />
+          {bucket.plan && (
+            <p className="t7 numeric mt-2" style={{ color: "var(--tk-tertiary-fg)" }}>
+              매달 {formatWon(bucket.plan.monthly)} · {bucket.plan.month.slice(0, 4)}년 {Number(bucket.plan.month.slice(5))}월 달성 예상
+            </p>
+          )}
           {showPayControl && (
             <div
               className="mt-4 flex flex-col gap-2"

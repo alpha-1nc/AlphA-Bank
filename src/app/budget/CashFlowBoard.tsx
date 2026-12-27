@@ -14,6 +14,7 @@ import { runAction } from "@/lib/run-action";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import CashFlowFormSheet, { type CashFlowItem } from "./CashFlowFormSheet";
 import type { AccountOption } from "@/lib/account-options";
+import type { GoalOption } from "./GoalPicker";
 
 type BudgetSort = "amountDesc" | "amountAsc" | "created";
 const SORT_OPTIONS: readonly SortOption<BudgetSort>[] = [
@@ -79,7 +80,12 @@ function CashFlowRow({
                 )}
               </span>
             }
-            bottom={<span className={cn(done && "text-fg-disabled")}>{infoLine}</span>}
+            bottom={
+              <span className={cn("flex min-w-0 gap-1", done && "text-fg-disabled")}>
+                <span className="shrink-0">{infoLine}</span>
+                {item.bucketName && <span className="min-w-0 truncate">· {item.bucketName}</span>}
+              </span>
+            }
           />
           <ListRow.Texts
             type="Right1RowTypeA"
@@ -114,11 +120,13 @@ interface CashFlowBoardProps {
   /** 현재 예산 월 이후면 매달 반복을 켤 수 있다 */
   canRepeat: boolean;
   accounts: AccountOption[];
+  /** 연결할 수 있는 목표 */
+  goals: GoalOption[];
   /** 정렬 컨트롤과 같은 줄 왼쪽에 놓을 요소 */
   toolbarLeft?: ReactNode;
 }
 
-export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accounts, toolbarLeft }: CashFlowBoardProps) {
+export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accounts, goals, toolbarLeft }: CashFlowBoardProps) {
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<CashFlowItem | null>(null);
   const [iconItem, setIconItem] = useState<CashFlowItem | null>(null);
@@ -172,6 +180,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
         monthlyBudgetId={monthlyBudgetId}
         canRepeat={canRepeat}
         accounts={accounts}
+        goals={goals}
         open={adding}
         onClose={() => setAdding(false)}
       />
@@ -221,6 +230,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
           monthlyBudgetId={monthlyBudgetId}
           canRepeat={canRepeat}
           accounts={accounts}
+          goals={goals}
           open
           onClose={() => setEditingItem(null)}
           onDelete={handleDeleteWithConfirm}

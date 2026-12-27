@@ -18,6 +18,7 @@ import {
 import { autoIconKey, CASHFLOW_ICONS, chosenIconKey } from "@/lib/cashflow-icons";
 import { runAction } from "@/lib/run-action";
 import IconPicker from "./IconPicker";
+import { GoalField, GoalList, type GoalOption } from "./GoalPicker";
 import { AccountField, AccountList } from "@/components/AccountPicker";
 import type { AccountOption } from "@/lib/account-options";
 
@@ -39,6 +40,9 @@ export interface CashFlowItem {
   fromSubscription?: boolean;
   /** 월급날 보내둘 통장 */
   accountId?: string | null;
+  /** 연결한 목표 */
+  bucketId?: string | null;
+  bucketName?: string | null;
 }
 
 /** 저장된 type 이 알 수 없는 값이면 지출로 */
@@ -58,6 +62,7 @@ export default function CashFlowFormSheet({
   monthlyBudgetId,
   canRepeat,
   accounts,
+  goals,
   open,
   onClose,
   onDelete,
@@ -68,6 +73,7 @@ export default function CashFlowFormSheet({
   /** 현재 예산 월 이후의 시트 */
   canRepeat: boolean;
   accounts: AccountOption[];
+  goals: GoalOption[];
   open: boolean;
   onClose: () => void;
   /** 수정 모드 전용: 확인을 받은 뒤 호출할 삭제 처리 */
@@ -85,14 +91,18 @@ export default function CashFlowFormSheet({
   const { openToast } = useToast();
   const [title, setTitle] = useState(item?.title ?? "");
   const [amount, setAmount] = useState(item ? String(item.amount) : "");
-  const [step, setStep] = useState<"form" | "icon" | "scope" | "account">("form");
+  const [step, setStep] = useState<"form" | "icon" | "scope" | "account" | "goal">("form");
   const [accountId, setAccountId] = useState(item?.accountId ?? null);
+  const [bucketId, setBucketId] = useState(item?.bucketId ?? null);
   const [repeat, setRepeat] = useState(!!item?.repeating);
   const [scope, setScope] = useState<RepeatScope>("this");
   /** 범위를 묻는 이유 */
   const [scopeFor, setScopeFor] = useState<"save" | "delete">("save");
 
   const showAccount = !!type && type !== "INCOME" && !isSalary;
+  const showGoal = type === "SAVING" && !item?.workplaceId;
+  const goalName =
+    goals.find((g) => g.id === bucketId)?.title ?? (bucketId === item?.bucketId ? item?.bucketName ?? null : null);
   const showRepeat = showAccount && canRepeat && !item?.fromSubscription;
 
   const PreviewIcon = CASHFLOW_ICONS[chosenIconKey(icon) ?? autoIconKey(title, type ?? "EXPENSE")].icon;
@@ -116,6 +126,7 @@ export default function CashFlowFormSheet({
     setRepeat(!!item?.repeating);
     setScope("this");
     setAccountId(item?.accountId ?? null);
+    setBucketId(item?.bucketId ?? null);
   }
 
   function handleClose() {
@@ -158,13 +169,14 @@ export default function CashFlowFormSheet({
       amount: parsedAmount,
       repeat: showRepeat ? repeat : undefined,
       accountId: showAccount ? accountId : undefined,
+      bucketId: showGoal ? bucketId : undefined,
     };
     startTransition(async () => {
       const data: AddCashFlowData = { ...base, monthlyBudgetId };
-      const ok = await runAction(
+      const ok = await runAction<{ goalSkipped: boolean } | void>(
         openToast,
-        () => (item ? updateCashFlow(item.id, step === "scope" ? { ...base, scope } : base) : addCashFlow(data)),
-        "저장했어요",
+        async () => (item ? updateCashFlow(item.id, step === "scope" ? { ...base, scope } : base) : addCashFlow(data)),
+        (result) => (result && result.goalSkipped ? "이미 집행한 저축은 목표에 더하지 않아요" : "저장했어요"),
       );
       if (!ok) return;
       if (!item) resetToInitial();
@@ -182,7 +194,7 @@ export default function CashFlowFormSheet({
           <div className="flex items-center gap-1">
             <IconButton aria-label="뒤로가기" icon={ChevronLeft} variant="clear" iconSize={24} onClick={() => setStep("form")} />
             <BottomSheet.Header>
-              {step === "icon" ? "아이콘 선택" : step === "account" ? "통장 선택" : scopeFor === "save" ? "어디까지 바꿀까요?" : "어디까지 삭제할까요?"}
+              {step === "icon" ? "아이콘 선택" : step === "account" ? "통장 선택" : step === "goal" ? "목표 선택" : scopeFor === "save" ? "어디까지 바꿀까요?" : "어디까지 삭제할까요?"}
             </BottomSheet.Header>
           </div>
         ) : (
@@ -238,6 +250,15 @@ export default function CashFlowFormSheet({
           value={accountId}
           onSelect={(value) => {
             setAccountId(value);
+            setStep("form");
+          }}
+        />
+      ) : step === "goal" ? (
+        <GoalList
+          goals={goals}
+          value={bucketId}
+          onSelect={(value) => {
+            setBucketId(value);
             setStep("form");
           }}
         />
@@ -305,6 +326,7 @@ export default function CashFlowFormSheet({
             onChange={(e) => setAmount(e.target.value)}
           />
           {showAccount && <AccountField accounts={accounts} value={accountId} onClick={() => setStep("account")} />}
+          {showGoal && <GoalField name={goalName} onClick={() => setStep("goal")} />}
           {showRepeat && (
             <ListRow
               border="none"

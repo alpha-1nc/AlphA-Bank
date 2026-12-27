@@ -59,10 +59,16 @@ export async function addBucketFund(id: string, amount: number) {
 export async function deleteBucket(id: string) {
   return guard("삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", async () => {
     const userId = await getCurrentUserId();
-    const { count } = await prisma.bucketList.deleteMany({
-      where: { id, userId },
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.bucketList.deleteMany({ where: { id, userId } });
+      if (count === 0) throw new ActionError("목표를 찾을 수 없어요. 새로고침해 주세요.");
+      // 예산 항목과 금액은 두고 연결만 끊는다
+      const unlink = { where: { bucketId: id }, data: { bucketId: null } };
+      await tx.bucketContribution.deleteMany({ where: { bucketId: id } });
+      await tx.cashFlow.updateMany(unlink);
+      await tx.recurringVersion.updateMany(unlink);
     });
-    if (count === 0) throw new ActionError("목표를 찾을 수 없어요. 새로고침해 주세요.");
+    revalidatePath("/budget");
     revalidatePath("/bucket");
     revalidatePath("/");
   });

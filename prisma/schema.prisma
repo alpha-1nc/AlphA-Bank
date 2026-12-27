@@ -53,6 +53,8 @@ model MonthlyBudget {
 model CashFlow {
   id                     String                  @id @default(uuid())
   type                   String                  // 섹션: INCOME, EXPENSE, SAVING
+  /// 연결한 머니버킷 목표 BucketList.id. 저축 항목만
+  bucketId               String?
   /// 섹션 내 카테고리 키 (EXPENSE: FIXED|VARIABLE|SPECIAL, SAVING: SAVE|INVEST|PURPOSE, INCOME: null) — src/lib/cashflow-categories.ts 참고
   category               String?
   /// 항목별 이모지 (선택)
@@ -151,6 +153,8 @@ model RecurringVersion {
   title       String
   amount      Int
   accountId   String?
+  /// 연결한 머니버킷 목표. 저축만
+  bucketId    String?
 
   @@unique([recurringId, fromMonth])
 }
@@ -321,4 +325,13 @@ model TransferCheck {
   updatedAt   DateTime @updatedAt
 
   @@unique([userId, budgetMonth, accountId])
+}
+
+/// 저축 항목을 집행해 목표에 더한 금액. 예산 항목마다 하나
+model BucketContribution {
+  id         String   @id @default(uuid())
+  cashFlowId String   @unique
+  bucketId   String
+  amount     Int
+  createdAt  DateTime @default(now())
 }
