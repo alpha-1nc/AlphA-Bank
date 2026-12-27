@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { getOrCreateMonthlyBudget } from "@/app/actions/budget";
 import { getBudgetRule } from "@/app/actions/settings";
+import { linkableGoals } from "@/lib/bucket-form";
 import { computeBudgetTotals } from "@/lib/budget-totals";
 import { getCurrentBudgetMonth, isValidMonth } from "@/lib/budget-period";
 import { BudgetSummary } from "./BudgetSummary";
@@ -38,7 +39,7 @@ export default async function BudgetPage({
     getAccountOptions(userId),
     prisma.bucketList.findMany({
       where: { userId },
-      select: { id: true, title: true, targetAmount: true },
+      select: { id: true, title: true, targetAmount: true, isAchieved: true, isCompleted: true },
       orderBy: { createdAt: "desc" },
     }),
   ]);
@@ -68,7 +69,7 @@ export default async function BudgetPage({
         transactions={transactions}
         canRepeat={month >= defaultMonth}
         accounts={accounts}
-        goals={buckets.filter((b) => b.targetAmount > 0).map((b) => ({ id: b.id, title: b.title }))}
+        goals={linkableGoals(buckets)}
         toolbarLeft={<ImportPreviousMonthButton currentMonth={month} candidates={importCandidates} />}
       />
     </div>

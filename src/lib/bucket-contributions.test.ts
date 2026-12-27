@@ -21,9 +21,10 @@ vi.mock("@/lib/prisma", async () => {
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { prisma } from "@/lib/prisma";
-import { addBucketFund, deleteBucket } from "@/app/actions/bucket";
+import { addBucketFund, completeBucket, deleteBucket, updateBucket } from "@/app/actions/bucket";
 import { addCashFlow, deleteCashFlow, importPreviousMonthItems, toggleCashFlow, updateCashFlow } from "@/app/actions/budget";
 import { addAutoEntries } from "@/lib/auto-entries";
+import { bucketFormValues, editedCurrentAmount, linkableGoals } from "@/lib/bucket-form";
 import { estimateGoal, getGoalPlans, type GoalRepeat } from "@/lib/goal-eta";
 import { JK_USER_ID } from "@/lib/user-profiles";
 
@@ -291,5 +292,41 @@ describe("달성 예상 월", () => {
     expect(getGoalPlans(JK_USER_ID, [{ ...(await bucket(g)), isCompleted: true }], "2027-02")).resolves.toEqual(new Map());
     await update(id, { repeat: false });
     expect((await plans()).size).toBe(0);
+  });
+});
+
+describe("목표 수정 시트의 누적액", () => {
+  it("직접 바꾸지 않았으면 그 사이의 적립과 납입을 남긴다", async () => {
+    const g = await goal("여행", 500);
+    const initial = bucketFormValues(await bucket(g));
+    await check(await add({ bucketId: g }));
+    await addBucketFund(g, 200);
+    await updateBucket(g, { title: "새 이름", currentAmount: editedCurrentAmount(initial.currentAmount, "500") });
+    expect(await bucket(g)).toMatchObject({ title: "새 이름", currentAmount: 1700 });
+  });
+
+  it("직접 바꿨으면 그 값을 저장한다", async () => {
+    const g = await goal("여행", 500);
+    await updateBucket(g, { currentAmount: editedCurrentAmount("500", "0") });
+    expect(await saved(g)).toBe(0);
+  });
+});
+
+describe("연결할 목표 목록", () => {
+  it("달성·완료한 목표는 빼고, 이미 연결한 항목은 연결을 유지한다", async () => {
+    const open = await goal("진행");
+    const achieved = await goal("달성", 0, 1000);
+    const completed = await goal("완료");
+    const id = await add({ bucketId: achieved });
+    const other = await add({ bucketId: completed, title: "청약" });
+    await check(id);
+    await completeBucket(completed, "2027-02-01");
+    const all = await prisma.bucketList.findMany();
+    expect(linkableGoals(all).map((g) => g.id)).toEqual([open]);
+
+    await update(id, { title: "새 적금", bucketId: achieved });
+    await update(other, { amount: 2000, bucketId: completed });
+    expect([(await row(id)).bucketId, (await row(other)).bucketId]).toEqual([achieved, completed]);
+    expect(await saved(achieved)).toBe(1000);
   });
 });

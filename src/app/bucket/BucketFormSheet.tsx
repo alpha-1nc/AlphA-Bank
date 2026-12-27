@@ -12,7 +12,7 @@ import {
 } from "@/components/ui";
 import { addBucket, updateBucket, deleteBucket } from "@/app/actions/bucket";
 import { compressImageForUpload } from "@/lib/compress-image";
-import { bucketFormValues } from "@/lib/bucket-form";
+import { bucketFormValues, editedCurrentAmount } from "@/lib/bucket-form";
 import { runAction } from "@/lib/run-action";
 import { DELETE_CONFIRM_BUTTONS } from "@/components/delete-confirm";
 import type { BucketItem } from "./BucketBoard";
@@ -37,7 +37,8 @@ export default function BucketFormSheet({
   const { openConfirm } = useDialog();
 
   // 부모가 열 때마다 key 를 바꿔 새로 마운트하므로 항상 최신 목표로 시작한다
-  const initial = bucketFormValues(bucket);
+  // 열어 둔 사이 목표가 갱신돼도 처음 값과 비교한다
+  const [initial] = useState(() => bucketFormValues(bucket));
   const [title, setTitle] = useState(initial.title);
   const [importance, setImportance] = useState(initial.importance);
   const [targetAmount, setTargetAmount] = useState(initial.targetAmount);
@@ -105,7 +106,10 @@ export default function BucketFormSheet({
         };
         const ok = await runAction(
           openToast,
-          () => (bucket ? updateBucket(bucket.id, { ...input, currentAmount: parsedCurrent }) : addBucket(input)),
+          () =>
+            bucket
+              ? updateBucket(bucket.id, { ...input, currentAmount: editedCurrentAmount(initial.currentAmount, currentAmount) })
+              : addBucket(input),
           "저장했어요",
         );
         if (!ok) return;
