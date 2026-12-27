@@ -364,7 +364,7 @@ function BoardColumn({
   return (
     <div className="flex flex-col gap-3">
       {/* Column header */}
-      <div className="flex items-center gap-2 px-1">
+      <div className="flex items-center gap-2">
         <Icon className="h-5 w-5 shrink-0 text-fg-tertiary" />
         <span className="t5 font-bold text-foreground">{type}</span>
         <span className="t7 numeric text-fg-tertiary">
@@ -491,7 +491,7 @@ export default function AssetBoardClient({ grouped, top }: Props) {
         {top}
 
         <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3 px-1">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="t4 font-bold text-foreground">계좌 목록</h2>
               <Badge color="grey" variant="weak" size="small" className="hidden sm:inline-flex">

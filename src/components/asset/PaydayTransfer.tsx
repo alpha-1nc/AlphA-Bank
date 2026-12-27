@@ -124,7 +124,7 @@ export default function PaydayTransfer(props: Props) {
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3 px-1">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="t4 font-bold text-foreground">월급날 이체</h2>
         {configured && (
           <TextButton size="small" variant="clear" className="shrink-0 text-primary" onClick={() => setSettingOpen(true)}>

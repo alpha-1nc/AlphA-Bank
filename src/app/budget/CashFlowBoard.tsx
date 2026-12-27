@@ -187,7 +187,7 @@ export function CashFlowBoard({ monthlyBudgetId, transactions, canRepeat, accoun
       <div className="space-y-7">
         {grouped.map(({ type: groupType, label, items }) => (
           <div key={groupType} className="flex flex-col gap-3">
-            <div className="flex items-baseline gap-2 px-1">
+            <div className="flex items-baseline gap-2">
               <h3 className="t5 font-bold text-foreground">{label}</h3>
               <span className="t7 numeric text-fg-tertiary">{items.length}</span>
             </div>

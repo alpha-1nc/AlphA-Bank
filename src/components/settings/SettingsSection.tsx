@@ -17,7 +17,7 @@ export default function SettingsSection({
     <section className="flex flex-col gap-3">
       {(title || action) && (
         <div className="flex items-center justify-between gap-3">
-          {title && <h2 className="t5 px-1 font-bold text-foreground">{title}</h2>}
+          {title && <h2 className="t5 font-bold text-foreground">{title}</h2>}
           {action && <div className="ml-auto shrink-0">{action}</div>}
         </div>
       )}
