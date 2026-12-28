@@ -301,10 +301,11 @@ export async function updateWorkplace(
             data.refreshFirstGrantDate === undefined ? undefined : data.refreshFirstGrantDate || null,
         },
       });
-      // 지급 시기나 월급일이 바뀌면 아직 손대지 않은 수당은 옮긴다
+      // 지급 시기·월급일·입사일이 바뀌면 아직 손대지 않은 수당을 다시 맞춘다
       if (
         payTimingOf(existing.allowancePayTiming) !== payTimingOf(updated.allowancePayTiming) ||
-        existing.paydayOfMonth !== updated.paydayOfMonth
+        existing.paydayOfMonth !== updated.paydayOfMonth ||
+        existing.hireDate !== updated.hireDate
       ) {
         await syncOnCallAllowances(userId, updated.id, await getBudgetRule());
       }

@@ -8,7 +8,7 @@ import ScheduleSheet, { ScheduleRow } from "@/components/work/ScheduleSheet";
 import { daysUntil, formatDays, shortDate } from "@/components/work/schedule-style";
 import { formatKstDateKey } from "@/lib/kst-date-key";
 import { formatWon } from "@/lib/format-money";
-import { monthAllowance, type StoredNight, type Support } from "@/lib/oncall-rules";
+import { countedNights, monthAllowance, type StoredNight, type Support } from "@/lib/oncall-rules";
 import { cn } from "@/lib/utils";
 import {
   addDays,
@@ -44,10 +44,11 @@ export default function ScheduleBoard({ workplace, schedules, grants, supports, 
   const [lastDay, setLastDay] = useState<{ date: string; editing?: ScheduleItem; seq: number } | null>(null);
   const [lastLeave, setLastLeave] = useState<{ kind: LeaveKind; seq: number } | null>(null);
 
+  const counted = countedNights(nights, schedules, workplace.hireDate);
   // 야간 지원으로 받은 휴가도 받은 기록에 넣는다. 받은 날은 밤이 끝나는 날
   const allGrants: LeaveGrantItem[] = [
     ...grants,
-    ...nights
+    ...counted
       .filter((n) => n.leaveDays > 0)
       .map((n) => ({
         id: `night-${n.id}`,
@@ -63,7 +64,7 @@ export default function ScheduleBoard({ workplace, schedules, grants, supports, 
     REFRESH: leaveBalance("REFRESH", input),
   };
   const onCall = nextOnCall(schedules, today);
-  const expected = monthAllowance(today.slice(0, 7), schedules, nights);
+  const expected = monthAllowance(today.slice(0, 7), schedules, counted, workplace.hireDate);
 
   function openDay(date: string, editing?: ScheduleItem) {
     setDaySheet({ date, editing });
@@ -186,7 +187,7 @@ export default function ScheduleBoard({ workplace, schedules, grants, supports, 
           schedules={schedules}
           grants={allGrants}
           supports={supports}
-          nights={nights}
+          nights={counted}
         />
       )}
       {lastLeave && (

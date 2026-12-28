@@ -8,6 +8,7 @@ import {
   allowanceBudgetMonth,
   allowanceTitle,
   autoRefreshFirstDate,
+  countedNights,
   dueRefreshGrants,
   monthAllowance,
   ONCALL_RULES,
@@ -22,7 +23,11 @@ async function loadRecords(w: Workplace) {
     prisma.workSchedule.findMany({ where: { workplaceId: w.id, type: "ONCALL" } }),
     prisma.onCallNight.findMany({ where: { workplaceId: w.id } }),
   ]);
-  return { schedules: schedules.filter((s) => !w.resignDate || s.startDate <= w.resignDate), nights };
+  // 입사일 전 콜대기의 밤을 먼저 빼고, 콜대기는 monthAllowance 에 입사일을 넘겨 거른다
+  return {
+    schedules: schedules.filter((s) => !w.resignDate || s.startDate <= w.resignDate),
+    nights: countedNights(nights, schedules, w.hireDate),
+  };
 }
 
 /**
@@ -38,6 +43,8 @@ export async function addOnCallAllowances(
 ) {
   const current = getCurrentBudgetMonth(rule, now);
   for (const w of workplaces) {
+    // 입사일 전 콜대기를 빼기 전에 만든 수당도 맞춘다. 달은 옮기지 않는다
+    if (w.hireDate) await syncOnCallAllowances(userId, w.id, rule, now, false);
     if (!w.salaryStartMonth) continue;
     const { schedules, nights } = await loadRecords(w);
     const workMonths = new Set([...schedules.map((s) => s.startDate), ...nights.map((n) => n.nightDate)].map((d) => d.slice(0, 7)));
@@ -56,10 +63,11 @@ export async function addOnCallAllowances(
         amount = monthAllowance(
           workMonth,
           schedules.filter((s) => s.createdAt <= closed),
-          nights.filter((n) => n.createdAt <= closed)
+          nights.filter((n) => n.createdAt <= closed),
+          w.hireDate
         );
       } else {
-        amount = monthAllowance(workMonth, schedules, nights);
+        amount = monthAllowance(workMonth, schedules, nights, w.hireDate);
       }
       if (amount <= 0) continue;
 
@@ -95,7 +103,8 @@ export async function syncOnCallAllowances(
   userId: string,
   workplaceId: string,
   rule: BudgetRule,
-  now: Date = new Date()
+  now: Date = new Date(),
+  allowMove = true
 ) {
   const w = await prisma.workplace.findFirst({
     where: { id: workplaceId, userId, type: WORKPLACE_TYPE.MONTHLY },
@@ -114,10 +123,10 @@ export async function syncOnCallAllowances(
   const { schedules, nights } = await loadRecords(w);
   for (const line of lines) {
     const workMonth = line.allowanceMonth!;
-    const amount = monthAllowance(workMonth, schedules, nights);
+    const amount = monthAllowance(workMonth, schedules, nights, w.hireDate);
     const target = allowanceBudgetMonth(workMonth, w.paydayOfMonth, w.allowancePayTiming, rule);
     // 지난 예산 월로는 옮기지 않는다
-    const move = target !== line.monthlyBudget.month && target >= current;
+    const move = allowMove && target !== line.monthlyBudget.month && target >= current;
     if (amount <= 0 || move) {
       await prisma.$transaction([
         prisma.cashFlow.delete({ where: { id: line.id } }),
@@ -155,7 +164,10 @@ export async function addRefreshGrants(userId: string, now: Date = new Date()) {
     if (!w.isActive && !w.resignDate) continue;
     const first =
       w.refreshFirstGrantDate ??
-      autoRefreshFirstDate(await prisma.workSchedule.findMany({ where: { workplaceId: w.id, type: "ONCALL" } }));
+      autoRefreshFirstDate(
+        await prisma.workSchedule.findMany({ where: { workplaceId: w.id, type: "ONCALL" } }),
+        w.hireDate
+      );
     if (!first) continue;
     const done = new Set(
       (await prisma.refreshGrantEntry.findMany({ where: { workplaceId: w.id } })).map((e) => e.seq)

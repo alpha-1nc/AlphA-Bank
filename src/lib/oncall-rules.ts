@@ -173,18 +173,39 @@ export function resolveNight(
   };
 }
 
+// ── 입사일 전 콜대기 ─────────────────────────────────────
+
+/** 입사일 전에 시작한 콜대기. 기록은 두고 수당·보상·리프레시 계산에서만 뺀다. 입사일이 없으면 false */
+export const isBeforeHire = (startDate: string, hireDate: string | null | undefined) =>
+  !!hireDate && startDate < hireDate;
+
+/** 입사일 전에 시작한 콜대기의 밤을 뺀 보상 */
+export function countedNights<T extends { nightDate: string }>(
+  nights: T[],
+  schedules: (Range & { type: string })[],
+  hireDate: string | null | undefined
+): T[] {
+  const excluded = schedules.filter((s) => s.type === "ONCALL" && isBeforeHire(s.startDate, hireDate));
+  return nights.filter((n) => !excluded.some((s) => s.startDate <= n.nightDate && n.nightDate <= s.endDate));
+}
+
 // ── 수당 ────────────────────────────────────────────────
 
 /** 근무 월 수당: 그 달에 시작한 콜대기가 있으면 월 수당 한 번 + 그 달에 시작한 밤의 지원 금액 */
 export function monthAllowance(
   workMonth: string,
-  schedules: { type: string; startDate: string }[],
-  nights: { nightDate: string; amount: number }[]
+  schedules: (Range & { type: string })[],
+  nights: { nightDate: string; amount: number }[],
+  hireDate?: string | null
 ): number {
-  const onCall = schedules.some((s) => s.type === "ONCALL" && s.startDate.startsWith(workMonth));
+  const onCall = schedules.some(
+    (s) => s.type === "ONCALL" && s.startDate.startsWith(workMonth) && !isBeforeHire(s.startDate, hireDate)
+  );
   return (
     (onCall ? ONCALL_RULES.monthlyAllowance : 0) +
-    nights.filter((n) => n.nightDate.startsWith(workMonth)).reduce((sum, n) => sum + n.amount, 0)
+    countedNights(nights, schedules, hireDate)
+      .filter((n) => n.nightDate.startsWith(workMonth))
+      .reduce((sum, n) => sum + n.amount, 0)
   );
 }
 
@@ -204,9 +225,12 @@ export function allowanceBudgetMonth(
 // ── 리프레시 휴가 ────────────────────────────────────────
 
 /** 첫 콜대기가 시작된 달부터 4개월을 채운 다음 달 1일 */
-export function autoRefreshFirstDate(schedules: { type: string; startDate: string }[]): string | null {
+export function autoRefreshFirstDate(
+  schedules: { type: string; startDate: string }[],
+  hireDate?: string | null
+): string | null {
   const first = schedules
-    .filter((s) => s.type === "ONCALL")
+    .filter((s) => s.type === "ONCALL" && !isBeforeHire(s.startDate, hireDate))
     .map((s) => s.startDate)
     .sort()[0];
   return first ? `${shiftMonth(first.slice(0, 7), ONCALL_RULES.refreshEveryMonths)}-01` : null;

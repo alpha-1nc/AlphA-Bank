@@ -11,6 +11,7 @@ import { formatDays, shortDate } from "@/components/work/schedule-style";
 import { formatWon } from "@/lib/format-money";
 import { AMOUNT_INPUT_FORMAT } from "@/lib/number-input";
 import {
+  isBeforeHire,
   nightMinutes,
   nightsOf,
   onCallWindowLabel,
@@ -66,7 +67,8 @@ export default function OnCallDetail(props: Props) {
 
   const draft = { date, startTime, endTime };
   const problem = validateSupport(onCall, draft);
-  const previews = problem
+  const beforeHire = isBeforeHire(onCall.startDate, props.hireDate);
+  const previews = problem || beforeHire
     ? []
     : nightsOf(draft).map((night) => {
         const all = [...supports, draft];
@@ -86,6 +88,7 @@ export default function OnCallDetail(props: Props) {
 
   /** 지원 기록을 지운 뒤 남는 리프레시 휴가. 휴가가 줄지 않으면 null */
   function remainingAfter(removed: SupportItem[]): number | null {
+    if (beforeHire) return null;
     const left = supports.filter((s) => !removed.some((r) => r.id === s.id));
     const lost = Array.from(new Set(removed.flatMap(nightsOf))).reduce((sum, night) => {
       const stored = nights.find((n) => n.nightDate === night);
@@ -222,6 +225,8 @@ export default function OnCallDetail(props: Props) {
             <p className="t7 text-negative" role="alert">
               {problem}
             </p>
+          ) : beforeHire ? (
+            <p className="t7 text-fg-tertiary">입사일 전 콜대기라 기록만 남고 보상은 없어요.</p>
           ) : previews.length === 0 ? (
             <p className="t7 text-fg-tertiary">20시~6시에 겹치는 시간이 없어 보상은 없어요.</p>
           ) : (

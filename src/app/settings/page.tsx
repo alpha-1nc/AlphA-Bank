@@ -30,7 +30,7 @@ export default async function SettingsPage() {
     select: { workplaceId: true, type: true, startDate: true },
   });
   const refreshAutoDates = Object.fromEntries(
-    rows.map((w) => [w.id, autoRefreshFirstDate(onCalls.filter((s) => s.workplaceId === w.id))])
+    rows.map((w) => [w.id, autoRefreshFirstDate(onCalls.filter((s) => s.workplaceId === w.id), w.hireDate)])
   );
 
   return (

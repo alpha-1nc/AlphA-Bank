@@ -28,6 +28,7 @@ import { addRefreshGrants } from "@/lib/oncall-allowance";
 import {
   allowanceBudgetMonth,
   autoRefreshFirstDate,
+  countedNights,
   dueRefreshGrants,
   monthAllowance,
   nightMinutes,
@@ -207,8 +208,8 @@ describe("야간 지원", () => {
 describe("수당과 예산", () => {
   it("한 달 10만 원 한 번, 야간 금액은 밤이 시작된 달", () => {
     const schedules = [
-      { type: "ONCALL", startDate: "2027-03-03" },
-      { type: "ONCALL", startDate: "2027-03-31" },
+      { type: "ONCALL", startDate: "2027-03-03", endDate: "2027-03-03" },
+      { type: "ONCALL", startDate: "2027-03-31", endDate: "2027-03-31" },
     ];
     const list = [{ nightDate: "2027-03-31", amount: 50_000 }, { nightDate: "2027-04-01", amount: 100_000 }];
     expect(monthAllowance("2027-03", schedules, list)).toBe(150_000);
@@ -347,6 +348,65 @@ describe("리프레시 휴가", () => {
     const schedules = await prisma.workSchedule.findMany();
     const balance = leaveBalance("REFRESH", { hireDate: null, today: "2027-03-02", schedules, grants: [{ kind: "REFRESH", days: 3 }] });
     expect(balance.remaining).toBe(2.5);
+  });
+});
+
+describe("입사일 전 콜대기", () => {
+  const hire = (hireDate: string | null) => updateWorkplace({ ...base, workplaceId: wid, hireDate });
+
+  it("수당·야간 보상·리프레시 첫 지급일에서 빼고 기록은 남긴다", async () => {
+    await hire("2027-03-06");
+    const before = await onCall("2027-03-05"); // 금~일, 입사일 전에 시작
+    await support(before.id, "2027-03-07", "20:00", "22:00");
+    const schedules = await prisma.workSchedule.findMany();
+    expect(monthAllowance("2027-03", schedules, await nights(), "2027-03-06")).toBe(0);
+    expect(countedNights(await nights(), schedules, "2027-03-06")).toEqual([]);
+    expect(autoRefreshFirstDate(schedules, "2027-03-06")).toBeNull();
+    at("2027-03-26T03:00:00Z");
+    await open("2027-05");
+    expect(await summary()).toEqual([]);
+    expect(await prisma.onCallSupport.count()).toBe(1);
+    expect(await prisma.workSchedule.count()).toBe(1);
+  });
+
+  it("입사일 당일 시작은 세고, 입사일이 없으면 모두 센다", () => {
+    const schedules = [{ type: "ONCALL", startDate: "2027-03-03", endDate: "2027-03-03" }];
+    for (const hireDate of ["2027-03-03", null]) {
+      expect(monthAllowance("2027-03", schedules, [], hireDate)).toBe(100_000);
+      expect(autoRefreshFirstDate(schedules, hireDate)).toBe("2027-07-01");
+    }
+  });
+
+  it("입사일을 바꾸면 손대지 않은 현재·이후 수당만 다시 계산한다", async () => {
+    const c = await onCall("2027-03-03");
+    await support(c.id, "2027-03-03", "20:00", "22:00");
+    await onCall("2027-03-17");
+    at("2027-03-26T03:00:00Z");
+    await open("2027-05");
+    expect(await summary()).toEqual([["2027-03", "2027-05", 150_000]]);
+    await hire("2027-03-10");
+    expect(await summary()).toEqual([["2027-03", "2027-05", 100_000]]);
+    await hire("2027-04-01");
+    expect(await summary()).toEqual([]);
+    await hire(null);
+    await open("2027-05");
+    expect(await summary()).toEqual([["2027-03", "2027-05", 150_000]]);
+    await updateCashFlow((await allowances())[0].id, { amount: 120_000 });
+    await hire("2027-04-01");
+    expect(await summary()).toEqual([["2027-03", "2027-05", 120_000]]);
+  });
+
+  it("이미 만들어진 수당은 열 때 다시 계산하고, 지난 달은 그대로 둔다", async () => {
+    await onCall("2027-03-03");
+    at("2027-03-26T03:00:00Z");
+    await open("2027-05");
+    await prisma.workplace.update({ where: { id: wid }, data: { hireDate: "2027-03-10" } });
+    at("2027-05-26T03:00:00Z"); // 5월 예산은 지난 달
+    await open("2027-06");
+    expect(await summary()).toEqual([["2027-03", "2027-05", 100_000]]);
+    at("2027-03-26T03:00:00Z");
+    await open("2027-05");
+    expect(await summary()).toEqual([]);
   });
 });
 
