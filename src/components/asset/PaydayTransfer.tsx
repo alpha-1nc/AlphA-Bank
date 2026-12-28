@@ -182,7 +182,17 @@ export default function PaydayTransfer(props: Props) {
           </div>
         ) : !plan ? null : (
           <div>
-            {plan.salary !== null && <Line top="월급" value={formatWon(plan.salary)} />}
+            {plan.salary !== null && (
+              <Line
+                top="월급"
+                bottom={
+                  plan.salaryParts
+                    ? `월급 ${formatWon(plan.salaryParts.salary)} + 수당 ${formatWon(plan.salaryParts.allowance)}`
+                    : undefined
+                }
+                value={formatWon(plan.salary)}
+              />
+            )}
             {plan.others.map((l) => transferRow(l, null))}
             {plan.living &&
               (plan.remainder !== null && plan.remainder < 0 ? (

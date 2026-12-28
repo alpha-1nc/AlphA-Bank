@@ -159,6 +159,8 @@ export async function updateCashFlow(id: string, data: UpdateCashFlowData) {
       if (!isMonthlyWorkplace(row.workplace)) throw new ActionError(LINKED);
       data = { amount: data.amount, emoji: data.emoji };
     }
+    // 콜대기 수당은 금액·아이콘만 고친다
+    if (row.allowanceWorkplaceId) data = { amount: data.amount, emoji: data.emoji };
 
     const updateData: {
       title?: string;
@@ -221,7 +223,10 @@ export async function updateCashFlow(id: string, data: UpdateCashFlowData) {
     const bucketChanged = bucketId !== row.bucketId;
     const goalForward =
       !past && !!repeatId && !turnOff && !detach && next.type === "SAVING" && bucketChanged && (forward || !changed);
-    const edited = changed && !forward && !!(repeatId || row.subscriptionId);
+    const edited =
+      (changed && !forward && !!(repeatId || row.subscriptionId)) ||
+      // 직접 고친 수당은 다시 계산하지 않는다
+      (!!row.allowanceWorkplaceId && changes.amount !== undefined);
 
     const goalSkipped = await prisma.$transaction(async (tx) => {
       const saved = await tx.cashFlow.update({

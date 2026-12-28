@@ -13,6 +13,7 @@ export interface SystemSettingsData {
   notifyPaydayEve: boolean;
   notifyMidCycle: boolean;
   notifyHour: number;
+  notifyOnCall: boolean;
   updatedAt: Date;
 }
 
@@ -24,6 +25,7 @@ const DEFAULT_SETTINGS: SystemSettingsData = {
   notifyPaydayEve: true,
   notifyMidCycle: true,
   notifyHour: 10,
+  notifyOnCall: true,
   updatedAt: new Date(),
 };
 
@@ -39,6 +41,7 @@ function fromRawRow(row: Record<string, unknown>): SystemSettingsData {
     notifyPaydayEve: bool(row.notifyPaydayEve, DEFAULT_SETTINGS.notifyPaydayEve),
     notifyMidCycle: bool(row.notifyMidCycle, DEFAULT_SETTINGS.notifyMidCycle),
     notifyHour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_SETTINGS.notifyHour,
+    notifyOnCall: bool(row.notifyOnCall, DEFAULT_SETTINGS.notifyOnCall),
     updatedAt: new Date(String(row.updatedAt)),
   };
 }
@@ -61,6 +64,7 @@ export async function getSystemSettings(): Promise<SystemSettingsData> {
       notifyPaydayEve: settings.notifyPaydayEve,
       notifyMidCycle: settings.notifyMidCycle,
       notifyHour: settings.notifyHour,
+      notifyOnCall: settings.notifyOnCall ?? true,
       updatedAt: settings.updatedAt,
     };
   } catch {

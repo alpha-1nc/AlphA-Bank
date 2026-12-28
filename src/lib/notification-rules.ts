@@ -4,14 +4,17 @@ import { getNextPayday, resolvePayday, salaryPaydayKey } from "@/lib/payday";
 import { getLastPaydayKey, isPaydayTracked } from "@/lib/retirement";
 import { addDaysToKey, getKstNow, localDateToKey } from "@/lib/kst-now";
 import { isMonthlyWorkplace } from "@/lib/workplace-type";
+import { ONCALL_RULES, onCallPushBody } from "@/lib/oncall-rules";
 
-export type NotificationType = "budget_start" | "uncompleted" | "payday_eve" | "mid_cycle";
+export type NotificationType = "budget_start" | "uncompleted" | "payday_eve" | "mid_cycle" | "oncall";
 
 export interface NotificationRuleSettings {
   notifyBudgetStart: boolean;
   notifyUncompleted: boolean;
   notifyPaydayEve: boolean;
   notifyMidCycle: boolean;
+  /** null·생략이면 켜짐 */
+  notifyOnCall?: boolean | null;
 }
 
 export interface RuleWorkplace {
@@ -29,6 +32,8 @@ export interface RuleInput {
   /** 현재 예산 월의 현금흐름 항목. 미집행 개수는 지출·저축만 센다(수입은 기간 뒤에 들어오므로 제외). */
   currentItems: Array<{ type: string; isCompleted: boolean }>;
   workplaces: RuleWorkplace[];
+  /** 월급제 근무지의 콜대기 */
+  onCalls?: { startDate: string; endDate: string }[];
 }
 
 export interface DueNotification {
@@ -37,6 +42,11 @@ export interface DueNotification {
   body: string;
   url: string;
   tag: string;
+}
+
+/** 이번 시각에 보낼 것만. 콜대기는 오전 10시, 나머지는 설정한 알림 시각 */
+export function dueAtHour(due: DueNotification[], hour: number, notifyHour: number): DueNotification[] {
+  return due.filter((n) => hour === (n.type === "oncall" ? ONCALL_RULES.pushHour : notifyHour));
 }
 
 function joinNames(names: string[]): string {
@@ -76,6 +86,12 @@ export function getDueNotifications(input: RuleInput): DueNotification[] {
       url: "/budget",
       tag: "uncompleted",
     });
+  }
+
+  // 콜대기 시작일
+  const onCall = input.onCalls?.find((s) => s.startDate === today.key);
+  if (settings.notifyOnCall !== false && onCall) {
+    due.push({ type: "oncall", title: "콜대기 알림", body: onCallPushBody(onCall), url: "/work", tag: "oncall" });
   }
 
   // 재직 중이거나, 퇴사했어도 마지막 급여가 남은 근무지

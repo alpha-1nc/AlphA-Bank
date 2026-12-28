@@ -67,7 +67,11 @@ function CashFlowRow({
   onToggle: () => void;
 }) {
   const done = item.isCompleted;
-  const infoLine = [getCategoryLabel(item.type, item.category), item.salaryLabel ?? (item.workplaceId ? "알바" : null)]
+  const infoLine = [
+    getCategoryLabel(item.type, item.category),
+    item.salaryLabel ?? (item.workplaceId ? "알바" : null),
+    item.allowanceWorkplaceId ? "세전 예상" : null,
+  ]
     .filter(Boolean)
     .join(" · ");
 

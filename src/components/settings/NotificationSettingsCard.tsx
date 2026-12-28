@@ -20,6 +20,7 @@ export interface NotificationSettingsValues {
   notifyPaydayEve: boolean;
   notifyMidCycle: boolean;
   notifyHour: number;
+  notifyOnCall: boolean;
 }
 
 type PushState =
@@ -31,13 +32,14 @@ type PushState =
   | "off"
   | "on";
 
-type BoolKey = "notifyBudgetStart" | "notifyUncompleted" | "notifyPaydayEve" | "notifyMidCycle";
+type BoolKey = "notifyBudgetStart" | "notifyUncompleted" | "notifyPaydayEve" | "notifyMidCycle" | "notifyOnCall";
 
 const SWITCHES: Array<{ key: BoolKey; title: string; desc: string; needsWorkplace?: boolean }> = [
   { key: "notifyBudgetStart", title: "예산 기간 시작 알림", desc: "기간 시작 7일 전에 알려드려요" },
   { key: "notifyUncompleted", title: "미집행 항목 알림", desc: "기간이 끝나기 하루 전에 알려드려요" },
   { key: "notifyPaydayEve", title: "월급 전날 알림", desc: "월급날 하루 전에 알려드려요", needsWorkplace: true },
   { key: "notifyMidCycle", title: "중간 점검 알림", desc: "월급 받고 15일 뒤에 알려드려요", needsWorkplace: true },
+  { key: "notifyOnCall", title: "콜대기 알림", desc: "콜대기 시작일 오전 10시에 알려드려요", needsWorkplace: true },
 ];
 
 function hourLabel(h: number): string {

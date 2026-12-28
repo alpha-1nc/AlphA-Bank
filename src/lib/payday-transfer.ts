@@ -29,6 +29,8 @@ export interface TransferLine {
 export interface TransferPlan {
   /** 월급 항목이 없는 달은 null. 이때 생활비 금액은 계산하지 않는다 */
   salary: number | null;
+  /** `salary` 에 콜대기 수당이 있으면 나눠 보여줄 두 금액 */
+  salaryParts?: { salary: number; allowance: number };
   /** 급여통장·생활비 통장이 아닌 통장 */
   others: TransferLine[];
   /** 급여통장에 남길 돈 */
@@ -44,6 +46,8 @@ const total = (items: TransferItem[]) => items.reduce((sum, i) => sum + i.amount
 
 export function buildTransferPlan(input: {
   salary: number | null;
+  /** `salary` 안의 콜대기 수당 */
+  allowance?: number;
   items: TransferItem[];
   /** 화면에 보일 순서의 계좌 id */
   accountIds: string[];
@@ -68,6 +72,9 @@ export function buildTransferPlan(input: {
 
   return {
     salary,
+    ...(input.allowance && salary !== null
+      ? { salaryParts: { salary: salary - input.allowance, allowance: input.allowance } }
+      : {}),
     others,
     stays: { amount: total(staying), items: staying },
     unassigned: { amount: total(unassigned), items: unassigned },
@@ -150,7 +157,10 @@ export async function getTransferSource(userId: string, month: string, rule: Bud
           : null,
       };
     });
-  return { salary: salaryRows.length ? salaryRows.reduce((s, r) => s + r.amount, 0) : null, items };
+  const sum = (list: typeof rows) => list.reduce((s, r) => s + r.amount, 0);
+  const allowance = sum(rows.filter((r) => r.type === "INCOME" && r.allowanceWorkplaceId));
+  // 월급 항목이 없는 달은 수당만으로 생활비를 계산하지 않는다
+  return { salary: salaryRows.length ? sum(salaryRows) + allowance : null, allowance, items };
 }
 
 /** 통장이 정해졌을 때의 이체 계획. 아니면 null */
@@ -164,6 +174,7 @@ export async function getTransferPlan(userId: string, month: string, rule: Budge
   if (!salaryAccountId || !livingAccountId) return null;
   return buildTransferPlan({
     salary: source.salary,
+    allowance: source.allowance,
     items: source.items,
     accountIds,
     salaryAccountId,

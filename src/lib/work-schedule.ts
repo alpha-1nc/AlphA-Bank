@@ -28,6 +28,8 @@ export type ScheduleItem = {
   type: string;
   startDate: string;
   endDate: string;
+  /** 리프레시 반일 */
+  isHalf?: boolean | null;
 };
 
 export type LeaveGrantItem = {
@@ -35,6 +37,8 @@ export type LeaveGrantItem = {
   kind: string;
   days: number;
   grantedDate: string;
+  /** null = 직접 추가, PERIODIC = 정기 지급, NIGHT = 야간 지원 */
+  source?: string | null;
 };
 
 const MAX_AUTO_ANNUAL = 11;
@@ -99,6 +103,7 @@ export function datesInRange(startDate: string, endDate: string): string[] {
 export function usedDays(s: Omit<ScheduleItem, "id">): number {
   if (s.type === SCHEDULE_TYPE.ONCALL) return 0;
   if (s.type === SCHEDULE_TYPE.HALF) return 0.5;
+  if (s.type === SCHEDULE_TYPE.REFRESH && s.isHalf) return isOffDay(s.startDate) ? 0 : 0.5;
   return datesInRange(s.startDate, s.endDate).filter((k) => !isOffDay(k)).length;
 }
 
@@ -134,7 +139,7 @@ export function leaveKindOf(type: string): LeaveKind | null {
   return type === SCHEDULE_TYPE.REFRESH ? "REFRESH" : null;
 }
 
-/** 휴가끼리만 겹침을 막는다. 콜대기는 무엇과도 겹칠 수 있다 */
+/** 휴가끼리의 겹침. 콜대기끼리의 겹침은 oncall-rules 의 findOnCallOverlap */
 export function findVacationOverlap<T extends ScheduleItem>(
   next: { id?: string; type: string; startDate: string; endDate: string },
   list: T[]
@@ -151,11 +156,19 @@ export function findVacationOverlap<T extends ScheduleItem>(
   );
 }
 
-export function validateSchedule(s: { type: string; startDate: string; endDate: string }): string | null {
+export function validateSchedule(s: {
+  type: string;
+  startDate: string;
+  endDate: string;
+  isHalf?: boolean | null;
+}): string | null {
   if (!(s.type in SCHEDULE_TYPE)) return "종류를 골라주세요.";
   if (!isDateKey(s.startDate) || !isDateKey(s.endDate)) return "날짜를 올바르게 입력해 주세요.";
   if (s.endDate < s.startDate) return "종료일은 시작일보다 빠를 수 없어요.";
   if (s.type === SCHEDULE_TYPE.HALF && s.startDate !== s.endDate) return "반차는 하루만 고를 수 있어요.";
+  if (s.type === SCHEDULE_TYPE.REFRESH && s.isHalf && s.startDate !== s.endDate) {
+    return "반일은 하루만 고를 수 있어요.";
+  }
   if (s.endDate >= addDays(s.startDate, MAX_RANGE_DAYS)) return "일정은 1년 안으로 입력해 주세요.";
   return null;
 }

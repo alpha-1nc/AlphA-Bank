@@ -16,6 +16,15 @@ import { deleteWorkSchedule, saveWorkSchedule } from "@/actions/workSchedule.act
 import { formatDays, rangeLabel, SCHEDULE_COLOR, SCHEDULE_TYPES, shortDate } from "@/components/work/schedule-style";
 import { cn } from "@/lib/utils";
 import { getHolidayName } from "@/lib/holidays-kr";
+import OnCallDetail from "@/components/work/OnCallDetail";
+import {
+  findOnCallOverlap,
+  onCallDates,
+  onCallWindowLabel,
+  refreshRestriction,
+  type StoredNight,
+  type Support,
+} from "@/lib/oncall-rules";
 import {
   findVacationOverlap,
   LEAVE_LABEL,
@@ -59,7 +68,9 @@ export function ScheduleRow({
           top={SCHEDULE_LABEL[type]}
           bottom={
             <span className="numeric">
-              {rangeLabel(item.startDate, item.endDate)}
+              {type === SCHEDULE_TYPE.ONCALL
+                ? onCallWindowLabel(item)
+                : rangeLabel(item.startDate, item.endDate)}
               {leaveKindOf(type) && ` · ${formatDays(used)} 사용`}
             </span>
           }
@@ -81,6 +92,8 @@ type Props = {
   editing?: ScheduleItem;
   schedules: ScheduleItem[];
   grants: LeaveGrantItem[];
+  supports: (Support & { id: string; scheduleId: string })[];
+  nights: StoredNight[];
 };
 
 /** 열 때마다 부모가 key 를 바꿔 새로 마운트한다 */
@@ -94,6 +107,8 @@ export default function ScheduleSheet({
   editing,
   schedules,
   grants,
+  supports,
+  nights,
 }: Props) {
   const router = useRouter();
   const { openToast } = useToast();
@@ -101,18 +116,39 @@ export default function ScheduleSheet({
   const [pending, startTransition] = useTransition();
 
   const onDay = schedules.filter((s) => s.startDate <= date && s.endDate >= date);
-  const [step, setStep] = useState<"list" | "form">(!editing && onDay.length > 0 ? "list" : "form");
+  const [step, setStep] = useState<"list" | "form" | "oncall">(
+    editing?.type === SCHEDULE_TYPE.ONCALL ? "oncall" : !editing && onDay.length > 0 ? "list" : "form"
+  );
   const [editId, setEditId] = useState(editing?.id);
   const [type, setType] = useState<ScheduleType>((editing?.type as ScheduleType) ?? SCHEDULE_TYPE.ANNUAL);
   const [startDate, setStartDate] = useState(editing?.startDate ?? date);
   const [endDate, setEndDate] = useState(editing?.endDate ?? date);
+  const [refreshHalf, setRefreshHalf] = useState(!!editing?.isHalf);
 
-  const isHalf = type === SCHEDULE_TYPE.HALF;
-  const draft = { id: editId, type, startDate, endDate: isHalf ? startDate : endDate };
+  const isRefresh = type === SCHEDULE_TYPE.REFRESH;
+  const isOnCall = type === SCHEDULE_TYPE.ONCALL;
+  const isHalf = type === SCHEDULE_TYPE.HALF || (isRefresh && refreshHalf);
+  const current = schedules.find((s) => s.id === editId);
+  // 콜대기 기간은 고른 날로 정한다. 날짜를 바꾸지 않은 기존 콜대기는 그대로
+  const onCallRange =
+    current?.type === SCHEDULE_TYPE.ONCALL && current.startDate === startDate
+      ? { startDate: current.startDate, endDate: current.endDate }
+      : onCallDates(startDate || date);
+  const draft = {
+    id: editId,
+    type,
+    isHalf: isRefresh && refreshHalf,
+    startDate,
+    endDate: isOnCall ? onCallRange.endDate : isHalf ? startDate : endDate,
+    ...(isOnCall && startDate ? { startDate: onCallRange.startDate } : {}),
+  };
   const invalid = validateSchedule(draft);
   const overlap = invalid ? null : findVacationOverlap(draft, schedules);
   const problem =
-    invalid ?? (overlap ? `이미 있는 ${SCHEDULE_LABEL[overlap.type as ScheduleType]} 일정과 겹쳐요.` : null);
+    invalid ??
+    (isRefresh ? refreshRestriction(draft.startDate, draft.endDate) : null) ??
+    (isOnCall && findOnCallOverlap(draft, schedules) ? "이미 있는 콜대기와 겹쳐요." : null) ??
+    (overlap ? `이미 있는 ${SCHEDULE_LABEL[overlap.type as ScheduleType]} 일정과 겹쳐요.` : null);
 
   const kind = leaveKindOf(type);
   const after =
@@ -130,7 +166,8 @@ export default function ScheduleSheet({
     setType((s?.type as ScheduleType) ?? SCHEDULE_TYPE.ANNUAL);
     setStartDate(s?.startDate ?? date);
     setEndDate(s?.endDate ?? date);
-    setStep("form");
+    setRefreshHalf(!!s?.isHalf);
+    setStep(s?.type === SCHEDULE_TYPE.ONCALL ? "oncall" : "form");
   }
 
   function finish(message: string) {
@@ -141,6 +178,7 @@ export default function ScheduleSheet({
 
   function handleSave() {
     startTransition(async () => {
+      // 콜대기는 서버가 고른 날로 기간을 정한다
       const res = await saveWorkSchedule({ ...draft, workplaceId });
       if (res.success) finish("일정을 저장했어요");
       else openToast(res.error, { type: "bottom" });
@@ -159,6 +197,23 @@ export default function ScheduleSheet({
       if (res.success) finish("일정을 삭제했어요");
       else openToast(res.error, { type: "bottom" });
     });
+  }
+
+  if (step === "oncall" && current) {
+    return (
+      <OnCallDetail
+        open={open}
+        onClose={onClose}
+        onCall={current}
+        supports={supports}
+        nights={nights}
+        schedules={schedules}
+        grants={grants}
+        hireDate={hireDate}
+        today={today}
+        onChangeDate={() => setStep("form")}
+      />
+    );
   }
 
   const holiday = getHolidayName(date);
@@ -221,10 +276,23 @@ export default function ScheduleSheet({
             ))}
           </SegmentedControl>
 
-          <div className={cn("grid gap-3", !isHalf && "grid-cols-2")}>
+          {isRefresh && (
+            <SegmentedControl
+              size="large"
+              alignment="fixed"
+              value={refreshHalf ? "half" : "full"}
+              onChange={(v) => setRefreshHalf(v === "half")}
+              aria-label="사용 단위"
+            >
+              <SegmentedControl.Item value="full">하루</SegmentedControl.Item>
+              <SegmentedControl.Item value="half">반일</SegmentedControl.Item>
+            </SegmentedControl>
+          )}
+
+          <div className={cn("grid gap-3", !isHalf && !isOnCall && "grid-cols-2")}>
             <TextField
               variant="box"
-              label={isHalf ? "날짜" : "시작일"}
+              label={isHalf || isOnCall ? "날짜" : "시작일"}
               labelOption="sustain"
               type="date"
               value={startDate}
@@ -233,7 +301,7 @@ export default function ScheduleSheet({
                 if (endDate < e.target.value) setEndDate(e.target.value);
               }}
             />
-            {!isHalf && (
+            {!isHalf && !isOnCall && (
               <TextField
                 variant="box"
                 label="종료일"
@@ -245,6 +313,8 @@ export default function ScheduleSheet({
               />
             )}
           </div>
+
+          {isOnCall && !invalid && <p className="t7 numeric text-fg-secondary">{onCallWindowLabel(draft)}</p>}
 
           {problem ? (
             <p className="t7 text-negative" role="alert">

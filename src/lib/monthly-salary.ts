@@ -1,6 +1,7 @@
 /** 월급제(MONTHLY) 급여를 예산에 한 번만 넣는다. 서버 전용 */
 import { ensureUserRowExists } from "@/lib/ensure-user";
 import { getCurrentBudgetMonth, shiftMonth, type BudgetRule } from "@/lib/budget-period";
+import { addOnCallAllowances } from "@/lib/oncall-allowance";
 import { prisma } from "@/lib/prisma";
 import { getLastPaydayKey } from "@/lib/retirement";
 import { WORKPLACE_TYPE } from "@/lib/workplace-type";
@@ -82,5 +83,7 @@ export async function addMonthlySalaries(
       }
     }
   }
+  // 콜대기 수당도 월급과 같은 시점에 넣는다
+  await addOnCallAllowances(userId, list, openedNext ? month : currentMonth, rule, now);
   return new Set(list.map((w) => w.id));
 }

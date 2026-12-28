@@ -33,6 +33,8 @@ interface SettingsClientProps {
   /** 근무 기록이나 예산 항목이 있어 삭제할 수 없는 근무지 */
   lockedWorkplaceIds: string[];
   nextBudgetMonth: string;
+  /** 근무지별 첫 콜대기로 계산한 리프레시 첫 지급일 */
+  refreshAutoDates: Record<string, string | null>;
 }
 
 export default function SettingsClient({
@@ -41,6 +43,7 @@ export default function SettingsClient({
   initialWorkplaces,
   lockedWorkplaceIds,
   nextBudgetMonth,
+  refreshAutoDates,
 }: SettingsClientProps) {
   const [isExporting, setIsExporting] = useState(false);
 
@@ -78,6 +81,7 @@ export default function SettingsClient({
         initialWorkplaces={initialWorkplaces}
         lockedWorkplaceIds={lockedWorkplaceIds}
         nextBudgetMonth={nextBudgetMonth}
+        refreshAutoDates={refreshAutoDates}
       />
 
       {/* 데이터 관리 */}

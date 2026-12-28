@@ -5,6 +5,15 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import type { ActionResult } from "@/actions/action-types";
 import type { LeaveGrant, WorkSchedule } from "@/generated/prisma";
+import { getBudgetRule } from "@/app/actions/settings";
+import { refreshNights, syncOnCallAllowances } from "@/lib/oncall-allowance";
+import {
+  findOnCallOverlap,
+  nightsOf,
+  onCallDates,
+  refreshRestriction,
+  validateSupport,
+} from "@/lib/oncall-rules";
 import { WORKPLACE_TYPE } from "@/lib/workplace-type";
 import {
   findVacationOverlap,
@@ -22,6 +31,9 @@ function toErrorMessage(error: unknown): string {
 function revalidate() {
   revalidatePath("/work");
   revalidatePath("/settings");
+  revalidatePath("/budget");
+  revalidatePath("/asset");
+  revalidatePath("/");
 }
 
 /** 일정·휴가는 내 월급제 근무지에만 둔다 */
@@ -38,18 +50,37 @@ export async function saveWorkSchedule(input: {
   type: ScheduleType;
   startDate: string;
   endDate: string;
+  isHalf?: boolean;
 }): Promise<ActionResult<WorkSchedule>> {
   try {
-    const { id, workplaceId, type, startDate, endDate } = input;
+    const { id, workplaceId, type } = input;
+    let { startDate, endDate } = input;
+    const isHalf = type === "REFRESH" && !!input.isHalf;
     const invalid = validateSchedule(input);
     if (invalid) return { success: false, error: invalid };
     if (!(await findMonthlyWorkplace(workplaceId))) {
       return { success: false, error: "근무지를 찾을 수 없어요." };
     }
 
-    const list = await prisma.workSchedule.findMany({ where: { workplaceId } });
-    if (id && !list.some((s) => s.id === id)) {
+    const list = await prisma.workSchedule.findMany({ where: { workplaceId }, include: { supports: true } });
+    const existing = id ? list.find((s) => s.id === id) : undefined;
+    if (id && !existing) {
       return { success: false, error: "일정을 찾을 수 없어요." };
+    }
+    if (type === "ONCALL") {
+      // 날짜를 바꾸지 않은 기존 콜대기는 그대로 둔다
+      const unchanged = existing?.type === "ONCALL" && existing.startDate === startDate && existing.endDate === endDate;
+      if (!unchanged) ({ startDate, endDate } = onCallDates(startDate));
+      if (findOnCallOverlap({ id, startDate, endDate }, list)) {
+        return { success: false, error: "이미 있는 콜대기와 겹쳐요." };
+      }
+    }
+    if (type === "REFRESH") {
+      const blocked = refreshRestriction(startDate, endDate);
+      if (blocked) return { success: false, error: blocked };
+    }
+    if (existing?.supports.some((s) => type !== "ONCALL" || validateSupport({ startDate, endDate }, s))) {
+      return { success: false, error: "현장 지원 기록이 콜대기 밖이 돼요. 지원 기록을 먼저 지워 주세요." };
     }
     const overlap = findVacationOverlap({ id, type, startDate, endDate }, list);
     if (overlap) {
@@ -59,10 +90,13 @@ export async function saveWorkSchedule(input: {
       };
     }
 
-    const data = { type, startDate, endDate };
+    const data = { type, startDate, endDate, isHalf: isHalf || null };
     const saved = id
       ? await prisma.workSchedule.update({ where: { id }, data })
       : await prisma.workSchedule.create({ data: { ...data, workplaceId } });
+    if (type === "ONCALL" || existing?.type === "ONCALL") {
+      await syncOnCallAllowances(await getCurrentUserId(), workplaceId, await getBudgetRule());
+    }
     revalidate();
     return { success: true, data: saved };
   } catch (error) {
@@ -73,10 +107,19 @@ export async function saveWorkSchedule(input: {
 export async function deleteWorkSchedule(id: string): Promise<ActionResult<void>> {
   try {
     const userId = await getCurrentUserId();
-    const { count } = await prisma.workSchedule.deleteMany({
+    const found = await prisma.workSchedule.findFirst({
       where: { id, workplace: { userId } },
+      include: { supports: true },
     });
-    if (count === 0) return { success: false, error: "일정을 찾을 수 없어요." };
+    if (!found) return { success: false, error: "일정을 찾을 수 없어요." };
+    await prisma.$transaction([
+      prisma.onCallSupport.deleteMany({ where: { scheduleId: id } }),
+      prisma.workSchedule.delete({ where: { id } }),
+    ]);
+    if (found.type === "ONCALL") {
+      await refreshNights(found.workplaceId, found.supports.flatMap(nightsOf));
+      await syncOnCallAllowances(userId, found.workplaceId, await getBudgetRule());
+    }
     revalidate();
     return { success: true, data: undefined };
   } catch (error) {
@@ -117,8 +160,9 @@ export async function addLeaveGrant(input: {
 export async function deleteLeaveGrant(id: string): Promise<ActionResult<void>> {
   try {
     const userId = await getCurrentUserId();
+    // 자동으로 지급한 휴가는 지우지 않는다 (정정은 차감 기록으로)
     const { count } = await prisma.leaveGrant.deleteMany({
-      where: { id, workplace: { userId } },
+      where: { id, source: null, workplace: { userId } },
     });
     if (count === 0) return { success: false, error: "받은 기록을 찾을 수 없어요." };
     revalidate();

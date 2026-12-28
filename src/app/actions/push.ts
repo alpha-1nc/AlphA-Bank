@@ -59,9 +59,10 @@ export interface NotificationSettingsInput {
   notifyPaydayEve?: boolean;
   notifyMidCycle?: boolean;
   notifyHour?: number;
+  notifyOnCall?: boolean;
 }
 
-const BOOL_KEYS = ["notifyBudgetStart", "notifyUncompleted", "notifyPaydayEve", "notifyMidCycle"] as const;
+const BOOL_KEYS = ["notifyBudgetStart", "notifyUncompleted", "notifyPaydayEve", "notifyMidCycle", "notifyOnCall"] as const;
 
 export async function updateNotificationSettings(partial: NotificationSettingsInput): Promise<PushActionResult> {
   const data: Record<string, boolean | number> = {};

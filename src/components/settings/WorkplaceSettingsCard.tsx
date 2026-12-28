@@ -27,6 +27,7 @@ import {
 import { shiftMonth } from "@/lib/budget-period";
 import { formatKstDateKey } from "@/lib/kst-date-key";
 import { WORKPLACE_TYPE } from "@/lib/workplace-type";
+import { PAY_TIMING, PAY_TIMING_LABEL, payTimingOf, type PayTiming } from "@/lib/oncall-rules";
 import {
   PAY_PERIOD_MODE,
   SALARY_PERIOD_MODE,
@@ -59,9 +60,11 @@ type Props = {
   lockedWorkplaceIds: string[];
   /** 월급제 자동 입력 시작 월 기본값 */
   nextBudgetMonth: string;
+  /** 근무지별 첫 콜대기로 계산한 리프레시 첫 지급일 */
+  refreshAutoDates: Record<string, string | null>;
 };
 
-type Step = "form" | "payday" | "payMode" | "startMonth" | "resign";
+type Step = "form" | "payday" | "payMode" | "startMonth" | "payTiming" | "resign";
 
 const yearMonth = (month: string) => `${month.split("-")[0]}년 ${Number(month.split("-")[1])}월`;
 
@@ -88,6 +91,7 @@ export default function WorkplaceSettingsCard({
   initialWorkplaces,
   lockedWorkplaceIds,
   nextBudgetMonth,
+  refreshAutoDates,
 }: Props) {
   const router = useRouter();
   const { openAlert, openConfirm } = useDialog();
@@ -109,6 +113,9 @@ export default function WorkplaceSettingsCard({
   const [payday, setPayday] = useState("10");
   const [payMode, setPayMode] = useState<string>(PAY_PERIOD_MODE.CALENDAR_MONTH);
   const [error, setError] = useState<string | null>(null);
+  const [payTiming, setPayTiming] = useState<PayTiming>(PAY_TIMING.NEXT_MONTH);
+  /** 직접 정한 리프레시 첫 지급일. 빈 값이면 자동 */
+  const [refreshDate, setRefreshDate] = useState("");
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -126,6 +133,8 @@ export default function WorkplaceSettingsCard({
     setNetPay("");
     setStartMonth(nextBudgetMonth);
     setHireDate("");
+    setPayTiming(PAY_TIMING.NEXT_MONTH);
+    setRefreshDate("");
     setPayday(String(WORKPLACE_DEFAULTS.paydayOfMonth));
     setPayMode(PAY_PERIOD_MODE.CALENDAR_MONTH);
     setError(null);
@@ -143,6 +152,8 @@ export default function WorkplaceSettingsCard({
     setNetPay(w.monthlyNetPay != null ? String(w.monthlyNetPay) : "");
     setStartMonth(w.salaryStartMonth ?? nextBudgetMonth);
     setHireDate(w.hireDate ?? "");
+    setPayTiming(payTimingOf(w.allowancePayTiming));
+    setRefreshDate(w.refreshFirstGrantDate ?? "");
     setPayday(String(w.paydayOfMonth ?? WORKPLACE_DEFAULTS.paydayOfMonth));
     setPayMode(
       (w.payPeriodMode ?? WORKPLACE_DEFAULTS.payPeriodMode) ===
@@ -197,6 +208,9 @@ export default function WorkplaceSettingsCard({
         monthlyNetPay,
         salaryStartMonth: startMonth,
         hireDate: hireDate || null,
+        allowancePayTiming: payTiming,
+        // 자동 계산한 날짜 그대로면 저장하지 않아 콜대기를 따라간다
+        refreshFirstGrantDate: refreshDate && refreshDate !== autoRefresh ? refreshDate : null,
       };
       submit(
         () => (editing ? updateWorkplace({ ...input, workplaceId: editing.id }) : createWorkplace(input)),
@@ -320,6 +334,7 @@ export default function WorkplaceSettingsCard({
     );
   }
 
+  const autoRefresh = (editing && refreshAutoDates[editing.id]) || "";
   const current = workplaces.filter((w) => w.isActive);
   const past = workplaces.filter((w) => !w.isActive);
 
@@ -442,6 +457,8 @@ export default function WorkplaceSettingsCard({
             backHeader("급여 기간")
           ) : step === "startMonth" ? (
             backHeader("자동 입력 시작 월")
+          ) : step === "payTiming" ? (
+            backHeader("수당 지급 시기")
           ) : step === "resign" ? (
             backHeader("퇴사 처리")
           ) : (
@@ -510,6 +527,15 @@ export default function WorkplaceSettingsCard({
             {monthOptions.map((m) =>
               pickRow(m, `${yearMonth(m)} 예산부터`, m === startMonth, () => {
                 setStartMonth(m);
+                setStep("form");
+              })
+            )}
+          </div>
+        ) : step === "payTiming" ? (
+          <div className="-mx-6 flex flex-col">
+            {Object.values(PAY_TIMING).map((t) =>
+              pickRow(t, PAY_TIMING_LABEL[t], t === payTiming, () => {
+                setPayTiming(t);
                 setStep("form");
               })
             )}
@@ -618,7 +644,35 @@ export default function WorkplaceSettingsCard({
                   right={<span className="t5 numeric font-medium text-fg-secondary">{yearMonth(startMonth)}</span>}
                 />
               )}
+              {kind === "monthly" && (
+                <ListRow
+                  withTouchEffect
+                  withArrow
+                  border="none"
+                  verticalPadding="medium"
+                  onClick={() => setStep("payTiming")}
+                  contents={<ListRow.Texts type="1RowTypeA" top="수당 지급 시기" />}
+                  right={<span className="t5 font-medium text-fg-secondary">{PAY_TIMING_LABEL[payTiming]}</span>}
+                />
+              )}
             </div>
+            {kind === "monthly" && (
+              <TextField
+                variant="box"
+                label="리프레시 첫 지급일"
+                labelOption="sustain"
+                type="date"
+                value={refreshDate || autoRefresh}
+                help={
+                  refreshDate && refreshDate !== autoRefresh
+                    ? "직접 정한 날짜예요. 지우면 자동으로 계산해요."
+                    : autoRefresh
+                      ? "첫 콜대기를 기준으로 계산한 날짜예요."
+                      : "첫 콜대기를 넣으면 자동으로 정해져요."
+                }
+                onChange={(e) => setRefreshDate(e.target.value)}
+              />
+            )}
             {editing && kind === "monthly" && (
               <p className="t7 text-fg-tertiary">다음에 만들어지는 예산부터 적용돼요. 한 달만 다르면 월별 예산에서 고쳐주세요.</p>
             )}

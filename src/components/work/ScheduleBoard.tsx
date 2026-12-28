@@ -7,9 +7,11 @@ import ScheduleCalendar from "@/components/work/ScheduleCalendar";
 import ScheduleSheet, { ScheduleRow } from "@/components/work/ScheduleSheet";
 import { daysUntil, formatDays, shortDate } from "@/components/work/schedule-style";
 import { formatKstDateKey } from "@/lib/kst-date-key";
+import { formatWon } from "@/lib/format-money";
+import { monthAllowance, type StoredNight, type Support } from "@/lib/oncall-rules";
 import { cn } from "@/lib/utils";
 import {
-  LEAVE_LABEL,
+  addDays,
   leaveBalance,
   nextOnCall,
   type LeaveGrantItem,
@@ -22,13 +24,15 @@ type Props = {
   workplace: Workplace;
   schedules: ScheduleItem[];
   grants: LeaveGrantItem[];
+  supports: (Support & { id: string; scheduleId: string })[];
+  nights: (StoredNight & { id: string })[];
   selector: ReactNode;
 };
 
 const CARD = "min-w-0 rounded-card bg-card p-5 text-left";
 
 /** 월급제 근무지의 "근무" 화면 */
-export default function ScheduleBoard({ workplace, schedules, grants, selector }: Props) {
+export default function ScheduleBoard({ workplace, schedules, grants, supports, nights, selector }: Props) {
   const today = formatKstDateKey(new Date());
   const [view, setView] = useState(() => {
     const [year, month] = today.split("-").map(Number);
@@ -40,12 +44,26 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
   const [lastDay, setLastDay] = useState<{ date: string; editing?: ScheduleItem; seq: number } | null>(null);
   const [lastLeave, setLastLeave] = useState<{ kind: LeaveKind; seq: number } | null>(null);
 
-  const input = { hireDate: workplace.hireDate, today, schedules, grants };
+  // 야간 지원으로 받은 휴가도 받은 기록에 넣는다. 받은 날은 밤이 끝나는 날
+  const allGrants: LeaveGrantItem[] = [
+    ...grants,
+    ...nights
+      .filter((n) => n.leaveDays > 0)
+      .map((n) => ({
+        id: `night-${n.id}`,
+        kind: "REFRESH",
+        days: n.leaveDays,
+        grantedDate: addDays(n.nightDate, 1),
+        source: "NIGHT",
+      })),
+  ];
+  const input = { hireDate: workplace.hireDate, today, schedules, grants: allGrants };
   const balances = {
     ANNUAL: leaveBalance("ANNUAL", input),
     REFRESH: leaveBalance("REFRESH", input),
   };
   const onCall = nextOnCall(schedules, today);
+  const expected = monthAllowance(today.slice(0, 7), schedules, nights);
 
   function openDay(date: string, editing?: ScheduleItem) {
     setDaySheet({ date, editing });
@@ -88,8 +106,8 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
 
       {selector}
 
-      {/* 모바일은 휴가 두 장을 나란히, 콜대기는 아래 한 줄 전체 */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {/* 모바일은 두 장씩 */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(["ANNUAL", "REFRESH"] as const).map((kind) => (
           <button
             key={kind}
@@ -97,7 +115,7 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
             onClick={() => openLeave(kind)}
             className={cn(CARD, "touch-manipulation transition-transform active:scale-[0.98]")}
           >
-            <p className="t7 text-fg-tertiary mb-1">{kind === "ANNUAL" ? "남은 연차" : LEAVE_LABEL.REFRESH}</p>
+            <p className="t7 text-fg-tertiary mb-1">{kind === "ANNUAL" ? "남은 연차" : "남은 리프레시 휴가"}</p>
             <p
               className={cn(
                 "t3 numeric font-bold",
@@ -108,7 +126,7 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
             </p>
           </button>
         ))}
-        <div className={cn(CARD, "col-span-2 sm:col-span-1")}>
+        <div className={CARD}>
           <p className="t7 text-fg-tertiary mb-1">{onCall?.active ? "콜대기" : "다음 콜대기"}</p>
           <p className="t3 numeric font-bold text-foreground">
             {!onCall ? "없어요" : onCall.active ? "콜대기 중" : shortDate(onCall.startDate)}
@@ -120,6 +138,11 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
                 : `${daysUntil(today, onCall.startDate)}일 뒤 시작`}
             </p>
           )}
+        </div>
+        <div className={CARD}>
+          <p className="t7 text-fg-tertiary mb-1">이번 달 예상 수당</p>
+          <p className="t3 numeric font-bold text-foreground">{formatWon(expected)}</p>
+          {expected > 0 && <p className="st12 text-fg-tertiary mt-1">세전 예상</p>}
         </div>
       </div>
 
@@ -161,7 +184,9 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
           date={lastDay.date}
           editing={lastDay.editing}
           schedules={schedules}
-          grants={grants}
+          grants={allGrants}
+          supports={supports}
+          nights={nights}
         />
       )}
       {lastLeave && (
@@ -174,7 +199,7 @@ export default function ScheduleBoard({ workplace, schedules, grants, selector }
           balance={balances[lastLeave.kind]}
           hasHireDate={!!workplace.hireDate}
           today={today}
-          grants={grants}
+          grants={allGrants}
         />
       )}
     </div>

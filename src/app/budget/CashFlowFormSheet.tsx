@@ -35,6 +35,8 @@ export interface CashFlowItem {
   workplaceId?: string | null;
   /** 월급제 급여면 "1월 급여" — 금액·아이콘만 수정 */
   salaryLabel?: string | null;
+  /** 콜대기 수당이면 근무지 id — 금액·아이콘만 수정 */
+  allowanceWorkplaceId?: string | null;
   /** 이 예산 월에 매달 반복 중 */
   repeating?: boolean;
   /** 구독에서 자동으로 들어온 항목 */
@@ -81,7 +83,7 @@ export default function CashFlowFormSheet({
   onDelete?: (item: CashFlowItem, scope?: RepeatScope) => Promise<void> | void;
 }) {
   const isEdit = !!item;
-  const isSalary = !!item?.salaryLabel;
+  const isSalary = !!item?.salaryLabel || !!item?.allowanceWorkplaceId;
   const [pending, startTransition] = useTransition();
   const initialSection = item ? toSection(item.type) : null;
   const [type, setType] = useState<CashFlowSection | null>(initialSection);

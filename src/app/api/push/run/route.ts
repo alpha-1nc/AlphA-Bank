@@ -5,7 +5,8 @@ import { getCurrentUserId } from "@/lib/auth";
 import { getBudgetRule, getSystemSettings } from "@/app/actions/settings";
 import { getKstNow } from "@/lib/kst-now";
 import { getCurrentBudgetMonth } from "@/lib/budget-period";
-import { getDueNotifications } from "@/lib/notification-rules";
+import { dueAtHour, getDueNotifications } from "@/lib/notification-rules";
+import { ONCALL_RULES } from "@/lib/oncall-rules";
 import { sendPushToUser } from "@/lib/send-push";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ function secretMatches(given: string | null, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** cron 이 매시 호출. 현재 KST 시가 notifyHour 와 같을 때만 판정·발송한다. ?force=1 이면 시각 검사 생략. */
+/** cron 이 매시 호출. KST 시가 notifyHour(콜대기는 오전 10시)일 때만 판정·발송한다. ?force=1 이면 시각 검사 생략. */
 export async function POST(req: Request) {
   const expected = process.env.CRON_SECRET?.trim();
   if (!expected) {
@@ -32,14 +33,14 @@ export async function POST(req: Request) {
   const kst = getKstNow(now);
   const settings = await getSystemSettings();
 
-  if (!force && kst.hour !== settings.notifyHour) {
+  if (!force && kst.hour !== settings.notifyHour && kst.hour !== ONCALL_RULES.pushHour) {
     return NextResponse.json({ skipped: true, reason: "hour-mismatch", kstHour: kst.hour, notifyHour: settings.notifyHour });
   }
 
   const userId = await getCurrentUserId();
   const budgetRule = await getBudgetRule();
   const month = getCurrentBudgetMonth(budgetRule, now);
-  const [currentItems, workplaces] = await Promise.all([
+  const [currentItems, workplaces, onCalls] = await Promise.all([
     prisma.cashFlow.findMany({
       where: { monthlyBudget: { userId, month } },
       select: { type: true, isCompleted: true },
@@ -48,15 +49,21 @@ export async function POST(req: Request) {
       where: { userId },
       select: { name: true, isActive: true, paydayOfMonth: true, type: true, resignDate: true },
     }),
+    prisma.workSchedule.findMany({
+      where: { type: "ONCALL", startDate: kst.key, workplace: { userId, type: "MONTHLY", isActive: true } },
+      select: { startDate: true, endDate: true },
+    }),
   ]);
 
-  const due = getDueNotifications({
+  const all = getDueNotifications({
     now,
     settings,
     budgetRule,
     currentItems,
     workplaces,
+    onCalls,
   });
+  const due = force ? all : dueAtHour(all, kst.hour, settings.notifyHour);
 
   const results: Array<Record<string, unknown>> = [];
   for (const n of due) {

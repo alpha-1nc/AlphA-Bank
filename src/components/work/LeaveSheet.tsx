@@ -36,6 +36,9 @@ type Props = {
 
 const signed = (n: number) => (n > 0 ? `+${formatDays(n)}` : formatDays(n));
 
+/** 받은 이유 */
+const SOURCE_LABEL: Record<string, string> = { PERIODIC: "정기 지급", NIGHT: "야간 지원" };
+
 /** 열 때마다 부모가 key 를 바꿔 새로 마운트한다 */
 export default function LeaveSheet({
   open,
@@ -175,7 +178,7 @@ export default function LeaveSheet({
           )}
           <div className="-mx-6 flex flex-col">
             {records.length === 0 ? (
-              <p className="t7 px-6 py-3 text-center text-fg-tertiary">직접 추가한 기록이 없어요.</p>
+              <p className="t7 px-6 py-3 text-center text-fg-tertiary">받은 기록이 없어요.</p>
             ) : (
               records.map((g) => (
                 <ListRow
@@ -186,13 +189,19 @@ export default function LeaveSheet({
                     <ListRow.Texts
                       type="2RowTypeA"
                       top={<span className="numeric">{signed(g.days)}</span>}
-                      bottom={<span className="numeric">{g.grantedDate.replaceAll("-", ".")}</span>}
+                      bottom={
+                        <span className="numeric">
+                          {g.grantedDate.replaceAll("-", ".")} · {SOURCE_LABEL[g.source ?? ""] ?? "직접 추가"}
+                        </span>
+                      }
                     />
                   }
                   right={
-                    <TextButton size="small" variant="clear" disabled={pending} onClick={() => handleDelete(g.id)}>
-                      삭제
-                    </TextButton>
+                    g.source ? undefined : (
+                      <TextButton size="small" variant="clear" disabled={pending} onClick={() => handleDelete(g.id)}>
+                        삭제
+                      </TextButton>
+                    )
                   }
                 />
               ))

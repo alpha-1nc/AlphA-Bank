@@ -9,6 +9,7 @@ import WorkplaceSelector from "@/components/work/WorkplaceSelector";
 import { runWorkBudgetSync } from "@/actions/workBudgetSync.actions";
 import { isMonthlyWorkplace } from "@/lib/workplace-type";
 import type { LeaveGrantItem, ScheduleItem } from "@/lib/work-schedule";
+import type { StoredNight, Support } from "@/lib/oncall-rules";
 import type { Workplace } from "@/generated/prisma";
 
 const PAGE = "px-4 py-6 md:p-7 space-y-7 min-h-full max-w-[960px] mx-auto min-w-0 overflow-x-hidden";
@@ -17,10 +18,12 @@ type Props = {
   workplaces: Workplace[];
   schedules: (ScheduleItem & { workplaceId: string })[];
   grants: (LeaveGrantItem & { workplaceId: string })[];
+  supports: (Support & { id: string; scheduleId: string })[];
+  nights: (StoredNight & { id: string; workplaceId: string })[];
 };
 
 /** 월급제는 근무 일정, 재직 중인 시급 근무지는 급여 계산기. 퇴사한 시급 근무지는 설정의 지난 근무지에서 들어간다 */
-export default function WorkHome({ workplaces, schedules, grants }: Props) {
+export default function WorkHome({ workplaces, schedules, grants, supports, nights }: Props) {
   /** 예산 수입 동기화는 Server Action에서만 수행. 지난 기록 보기(PastWork)에서는 실행하지 않는다 */
   useEffect(() => {
     void runWorkBudgetSync();
@@ -66,6 +69,8 @@ export default function WorkHome({ workplaces, schedules, grants }: Props) {
           workplace={selected}
           schedules={schedules.filter((s) => s.workplaceId === selected.id)}
           grants={grants.filter((g) => g.workplaceId === selected.id)}
+          supports={supports.filter((s) => schedules.some((x) => x.id === s.scheduleId && x.workplaceId === selected.id))}
+          nights={nights.filter((n) => n.workplaceId === selected.id)}
           selector={selector}
         />
       ) : (

@@ -13,6 +13,9 @@ import { allowancesToJsonValue } from "@/lib/workplace-fulltime-json";
 import type { Prisma } from "@/generated/prisma";
 import { computeOrdinaryHourlyWage } from "@/utils/fulltime-calculator";
 import type { Allowance } from "@/types/allowance";
+import { getBudgetRule } from "@/app/actions/settings";
+import { syncOnCallAllowances } from "@/lib/oncall-allowance";
+import { PAY_TIMING, payTimingOf } from "@/lib/oncall-rules";
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -72,6 +75,15 @@ function validateMonthly(netPay: number, startMonth: string): string | null {
   return null;
 }
 
+function validateOnCall(data: MonthlyWorkplaceInput): string | null {
+  if (data.allowancePayTiming !== undefined && !(data.allowancePayTiming in PAY_TIMING)) {
+    return "수당 지급 시기를 골라 주세요.";
+  }
+  return data.refreshFirstGrantDate && !isDateKey(data.refreshFirstGrantDate)
+    ? "리프레시 첫 지급일을 올바르게 입력해 주세요."
+    : null;
+}
+
 function validateHireDate(hireDate: string | null | undefined): string | null {
   return hireDate && !isDateKey(hireDate) ? "입사일을 올바르게 입력해 주세요." : null;
 }
@@ -85,6 +97,10 @@ export type MonthlyWorkplaceInput = {
   salaryStartMonth: string;
   /** 연차 자동 계산에 쓰는 입사일 (선택). 빼면 저장된 값을 유지 */
   hireDate?: string | null;
+  /** 콜대기 수당 지급 시기. 빼면 저장된 값을 유지 */
+  allowancePayTiming?: string;
+  /** 리프레시 첫 지급일. null 이면 자동 계산, 빼면 저장된 값을 유지 */
+  refreshFirstGrantDate?: string | null;
 };
 
 export type CreateWorkplaceInput = {
@@ -117,7 +133,9 @@ export async function createWorkplace(
     }
     if (data.type === WORKPLACE_TYPE.MONTHLY) {
       const me =
-        validateMonthly(data.monthlyNetPay, data.salaryStartMonth) ?? validateHireDate(data.hireDate);
+        validateMonthly(data.monthlyNetPay, data.salaryStartMonth) ??
+        validateHireDate(data.hireDate) ??
+        validateOnCall(data);
       if (me) {
         return { success: false, error: me };
       }
@@ -133,6 +151,8 @@ export async function createWorkplace(
           monthlyNetPay: data.monthlyNetPay,
           salaryStartMonth: data.salaryStartMonth,
           hireDate: data.hireDate || null,
+          allowancePayTiming: data.allowancePayTiming ?? null,
+          refreshFirstGrantDate: data.refreshFirstGrantDate || null,
         },
       });
       revalidatePath("/work");
@@ -261,7 +281,9 @@ export async function updateWorkplace(
 
     if (data.type === WORKPLACE_TYPE.MONTHLY) {
       const me =
-        validateMonthly(data.monthlyNetPay, data.salaryStartMonth) ?? validateHireDate(data.hireDate);
+        validateMonthly(data.monthlyNetPay, data.salaryStartMonth) ??
+        validateHireDate(data.hireDate) ??
+        validateOnCall(data);
       if (me) {
         return { success: false, error: me };
       }
@@ -274,8 +296,18 @@ export async function updateWorkplace(
           monthlyNetPay: data.monthlyNetPay,
           salaryStartMonth: data.salaryStartMonth,
           hireDate: data.hireDate === undefined ? undefined : data.hireDate || null,
+          allowancePayTiming: data.allowancePayTiming,
+          refreshFirstGrantDate:
+            data.refreshFirstGrantDate === undefined ? undefined : data.refreshFirstGrantDate || null,
         },
       });
+      // 지급 시기나 월급일이 바뀌면 아직 손대지 않은 수당은 옮긴다
+      if (
+        payTimingOf(existing.allowancePayTiming) !== payTimingOf(updated.allowancePayTiming) ||
+        existing.paydayOfMonth !== updated.paydayOfMonth
+      ) {
+        await syncOnCallAllowances(userId, updated.id, await getBudgetRule());
+      }
       revalidatePath("/work");
       revalidatePath("/settings");
       revalidatePath("/budget");
